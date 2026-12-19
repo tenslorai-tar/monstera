@@ -3621,6 +3621,7 @@ test('the SIGNATURES dialog keeps a 256-character unbroken name inside itself, a
         { ...shown, signer: 'Ada Lovelace', organisation: '', reason: 'Approved', location: 'London' },
       ],
       unreadable: false,
+      fileChanged: false,
     },
   });
   await page.goto('/');

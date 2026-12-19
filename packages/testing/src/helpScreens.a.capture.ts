@@ -336,6 +336,7 @@ test('check-signatures-1', async ({ page }) => {
         },
       ],
       unreadable: false,
+      fileChanged: false,
     },
   });
   await openDocument(page);

@@ -105,6 +105,7 @@ const handlers: ContractHandlers = {
           },
         ],
         unreadable: false,
+        fileChanged: false,
       }),
     ),
   'document.saveSignedVersion': () => Promise.resolve(ok({ kind: 'not-found' as const })),

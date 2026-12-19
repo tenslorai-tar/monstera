@@ -7,17 +7,19 @@
  *
  * The documents and the pictures are made here; no user's file is read.
  */
-import { existsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
-import { PDFDocument, PDFName, PDFRawStream, StandardFonts } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts } from '@cantoo/pdf-lib';
 import { expect } from '@playwright/test';
 
+import { writesDone, writesLanded } from './liveWalk.mjs';
 import { savedMarks, savedWords } from './savedPdf.mjs';
+import { signAndSave, walkCertificate } from './walkSigning.mjs';
 
-/** @typedef {Pick<Awaited<ReturnType<typeof import('./liveWalk.mjs').startWalk>>, 'app' | 'page' | 'output' | 'open' | 'saveTo' | 'command' | 'step'>} Walk */
+/** @typedef {Pick<Awaited<ReturnType<typeof import('./liveWalk.mjs').startWalk>>, 'app' | 'page' | 'output' | 'open' | 'saveTo' | 'pickFiles' | 'command' | 'step'>} Walk */
 
 /**
  * A PNG with its own alpha, `width` by `height`, each pixel as `pixel` says.
@@ -274,8 +276,131 @@ export async function walkOneRedaction(walk) {
   });
 }
 
+/**
+ * Signed documents: an export leaves nothing in the file, a file with bytes before the PDF is saved with its signature
+ * kept, and Check signatures says what was added after a signature, however much and however it came to be there.
+ *
+ * The certificate is one the walk makes; no person's is read.
+ *
+ * @param {Walk} walk
+ */
+export async function walkSignedDocuments(walk) {
+  const { page, output, open, command, saveTo, step } = walk;
+  const certificate = walkCertificate(output);
+  const signed = join(output, 'input-signed.pdf');
+  /**
+   * What the Signatures window says, once `says` is in it, and that it offers the signed version or does not.
+   * @param {string} says @param {0 | 1} offered
+   */
+  const checked = async (says, offered) => {
+    await command('Check signatures');
+    const window = page.getByRole('dialog', { name: 'Signatures', exact: true });
+    await expect(window).toContainText(says, { timeout: 60_000 });
+    await expect(window.getByRole('button', { name: 'Save this signed version…', exact: true })).toHaveCount(offered, { timeout: 60_000 });
+    const said = (await window.innerText()).replaceAll(/\s+/gu, ' ');
+    await page.keyboard.press('Escape');
+    await expect(window).toHaveCount(0);
+    return said;
+  };
+  /** How many revisions a file holds, by the marks each one ends in. @param {string} path */
+  const revisions = (path) => readFileSync(path).toString('latin1').split('startxref').length - 1;
+  /** Draws a rectangle on page 1 with its corner `down` pixels from the top, and waits for it to be in. @param {number} down */
+  const rectangle = async (down) => {
+    await command('Rectangle');
+    const before = await writesDone(page);
+    const box = await page.locator('.m-page-list:visible canvas[data-page-canvas="0"]').boundingBox();
+    if (box === null) throw new Error('page 1 is not drawn');
+    await page.mouse.move(box.x + 120, box.y + down);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 220, box.y + down + 50, { steps: 8 });
+    await page.mouse.up();
+    await writesLanded(page, before);
+    // THE TOOL PUT DOWN, so the next time it is chosen turns it on and not off.
+    await command('Select annotations');
+  };
+
+  await step('SIGNED: exported with a change that is then undone, and saved; READ BACK one revision after the signature, the signature kept', async () => {
+    await madeDocument(signed, 2);
+    await open(signed);
+    await signAndSave(walk, certificate, 'I approve this document', signed);
+    const before = readFileSync(signed);
+    const exported = join(output, 'signed-exported.pdf');
+    await rectangle(200);
+    await saveCopy(walk, exported);
+    const undoing = await writesDone(page);
+    await page.keyboard.press('Control+z');
+    await writesLanded(page, undoing);
+    await rectangle(300);
+    await page.keyboard.press('Control+S');
+    await expect.poll(() => readFileSync(signed).length, { timeout: 30_000 }).toBeGreaterThan(before.length);
+    await page.waitForTimeout(500);
+    // THE SIGNED BYTES ARE THE FILE'S FIRST ONES, and one revision follows: the export added none of its own.
+    expect(readFileSync(signed).subarray(0, before.length).equals(before)).toBe(true);
+    const after = { signed: Buffer.from(before).toString('latin1').split('startxref').length - 1, saved: revisions(signed) };
+    expect(after.saved).toBe(after.signed + 1);
+    /** Where page 1's rectangles are, from the top edge each one has. @param {string} path */
+    const squares = async (path) => {
+      const document = await PDFDocument.load(await readFile(path), { updateMetadata: false });
+      const each = document.getPage(0).node.Annots()?.asArray().map((ref) => document.context.lookup(ref, PDFDict)) ?? [];
+      return each.filter((one) => one.lookup(PDFName.of('Subtype')) === PDFName.of('Square')).map((one) => Math.round(one.lookup(PDFName.of('Rect'), PDFArray).lookup(3, PDFNumber).asNumber()));
+    };
+    // THE EXPORT HOLDS THE UNDONE RECTANGLE and the file holds the other: the control that the export was of that change.
+    const [kept, saved] = [await squares(exported), await squares(signed)];
+    expect([kept.length, saved.length]).toStrictEqual([1, 1]);
+    expect(kept[0]).toBeGreaterThan(saved[0] ?? 0);
+    return { ...after, said: await checked('Intact, but something was added to the document afterwards', 1) };
+  });
+
+  await step('SIGNED: a signed file with bytes before the PDF is changed and saved with no question; READ BACK its signature kept', async () => {
+    // SIGNED AS ANOTHER PROGRAM LEAVES IT, by the kernel as built: this app's own signing writes the file anew without them.
+    const { applySignDocument } = await import('../../packages/kernel/dist/signpdfWriter.js');
+    const plain = join(output, 'input-led.pdf');
+    await madeDocument(plain, 2);
+    const led = Uint8Array.from(Buffer.concat([Buffer.from('Delivered by a mail gateway\r\n\r\n'), readFileSync(plain)]));
+    const bytes = await applySignDocument(led, { kind: 'signDocument', bytes: Uint8Array.from(readFileSync(certificate.path)), passphrase: certificate.password, name: 'Walk Certifier' });
+    writeFileSync(plain, bytes);
+    await open(plain);
+    await checked('Unchanged since it was signed', 0);
+    await rectangle(200);
+    await page.keyboard.press('Control+S');
+    await expect.poll(() => readFileSync(plain).length, { timeout: 30_000 }).toBeGreaterThan(bytes.length);
+    expect(readFileSync(plain).subarray(0, bytes.length).equals(Buffer.from(bytes))).toBe(true);
+    return { said: await checked('Intact, but something was added to the document afterwards', 1) };
+  });
+
+  await step('SIGNED: a file changed on disk while it is open is said to have changed, and said no longer once it is opened again', async () => {
+    const path = join(output, 'input-tail.pdf');
+    await madeDocument(path, 1);
+    await open(path);
+    await signAndSave(walk, certificate, 'I approve this document', path);
+    expect(await checked('Unchanged since it was signed', 0)).not.toContain('Another program has changed this file');
+    appendFileSync(path, '% added by another program\n');
+    const told = await checked('Another program has changed this file since you opened it', 0);
+    const again = join(output, 'input-tail-short.pdf');
+    writeFileSync(again, readFileSync(path));
+    await open(again);
+    const short = await checked('Intact, but something was added to the document afterwards', 1);
+    expect(short).not.toContain('Another program has changed this file');
+    // MORE THAN A READER LOOKS BACK FOR, so the document is rebuilt: the version that was signed is still there, and said so.
+    const long = join(output, 'input-tail-long.pdf');
+    writeFileSync(long, Buffer.concat([readFileSync(path), Buffer.from(`% ${'y'.repeat(3000)}\n`)]));
+    await open(long);
+    const rebuilt = await checked('The version that was signed is still in the file, unchanged', 1);
+    const version = join(output, 'signed-version.pdf');
+    await saveTo(version);
+    await command('Check signatures');
+    const window = page.getByRole('dialog', { name: 'Signatures', exact: true });
+    await window.getByRole('button', { name: 'Save this signed version…', exact: true }).click({ timeout: 60_000 });
+    await expect.poll(() => existsSync(version), { timeout: 30_000 }).toBe(true);
+    await open(version);
+    await checked('Unchanged since it was signed', 0);
+    return { told, short, rebuilt };
+  });
+}
+
 /** Every item's steps by the name `releaseItemsWalk.mjs` takes. @type {Readonly<Record<string, (walk: Walk) => Promise<void>>>} */
 export const RELEASE_ITEMS = {
   'picture-watermark': walkPictureWatermark,
   'one-redaction': walkOneRedaction,
+  'signed-documents': walkSignedDocuments,
 };

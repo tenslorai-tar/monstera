@@ -166,6 +166,7 @@ import {
   type StagedAppend,
   AppendRefused,
   KEPT_FILE_WHOLE,
+  SAVED_FILE,
   type Staging,
   AS_HELD,
   KEPT_FILE,
@@ -3655,7 +3656,7 @@ export class DocumentCommands {
    */
   async signatures(
     docId: DocId,
-  ): Promise<{ readonly signatures: readonly ReadSignature[]; readonly unreadable: boolean }> {
+  ): Promise<{ readonly signatures: readonly ReadSignature[]; readonly unreadable: boolean; readonly fileChanged: boolean }> {
     return this.#documents.read(docId, async () => {
       const failures = this.#engine.poisoned(docId);
       if (failures !== undefined) throw new DocumentPoisonedError(docId, failures);
@@ -3665,8 +3666,11 @@ export class DocumentCommands {
       const session = sessions.mupdf;
       if (session === undefined) throw new MissingSessionError(docId, 'mupdf');
 
+      // THE FILE BEHIND THE DOCUMENT. The signatures below are read from the document as it is open, so a file another
+      // program has written since would otherwise be answered for by one that no longer exists.
+      const fileChanged = await this.#documents.fileWrittenElsewhere(docId);
       try {
-        return { signatures: await this.#signatures(session), unreadable: false };
+        return { signatures: await this.#signatures(session), unreadable: false, fileChanged };
       } catch (error) {
         // A SIGNATURE THIS BUILD CANNOT PARSE is an outcome rather than a
         // defect: the document is a stranger's and its PKCS#7 may be anything.
@@ -3680,7 +3684,7 @@ export class DocumentCommands {
         // document, answering a fault in the engine. Everything else propagates
         // and is reported as the failure it is.
         if (error instanceof EngineCallFailed && error.code === 'signatures-unreadable') {
-          return { signatures: [], unreadable: true };
+          return { signatures: [], unreadable: true, fileChanged };
         }
         throw error;
       }
@@ -7648,7 +7652,7 @@ export class DocumentCommands {
         context,
         // THE FILE A PERSON KEEPS: Monstera's placed signatures, pictures and barcodes drawn by the page (ADR-0287);
         // written whole where the person chose to save past an append the file could not take (ADR-0291 question 4).
-        () => this.#save.stage(docId, sessions, request.whole === true ? KEPT_FILE_WHOLE : KEPT_FILE),
+        () => this.#save.stage(docId, sessions, request.whole === true ? KEPT_FILE_WHOLE : SAVED_FILE),
         backupsFor(context),
       );
       // WHY IT WAS NOT WRITTEN, asked of the file now, inside the lane, so the person is told the remedy that fits.

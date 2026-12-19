@@ -186,3 +186,24 @@ its next save rewrites it whole: the file comes out sound, with its pages, and t
 save says so before it is made (`signaturesKeptBySave` answers *not kept*, the question ADR-0149 puts to the person).
 A save that appended a sound section after the damaged one, naming the last section that reads, might keep the
 signature; that is a reading, not run, not built, and put to the owner.
+
+## Correction, 2026-12-19 — only a SAVE appends to the open document, and offsets are counted from `%PDF`
+
+The correction of 2026-11-06 made every appended write the session's base, *so every route that appends (a save, a copy,
+a checkpoint)*. That was too wide. An export, a print, main's refreshed image and the reading of a document's signatures
+are not saves, and each left a revision in the open document: something added to a signed document, shown or exported, and
+then taken back stayed readable in the file the person saved later.
+
+Every append is now MuPDF's snapshot (`mz_write_revision` in the shim), which writes the changes after the document's
+bytes and leaves the document as it was, so nothing has to be put back after it. Only a save reopens from what it wrote
+(`rebasedOn`), so that the next save is a revision of the file that one left. `SerialiseOptions.append` says which a
+caller is. `appendedSave.test.ts` holds both halves: an export between two changes leaves nothing in the file, and a
+save between them does.
+
+**And a second fault, in both libraries that append.** An offset in a PDF is counted from `%PDF`. MuPDF subtracts the
+bytes before it only when it saves to a path (`pdf_save_document` sets `opts.bias`; `pdf_write_document`, which a
+buffer goes through, does not: `pdf-write.c` 1.28.0), and pdf-lib never does. So a signed file with bytes before `%PDF`,
+as a mail gateway leaves one, got a revision whose offsets were all that many bytes out: readable only by a rebuild, and
+its next save then broke the signature. The shim's output counts from `%PDF`, and `pdfLibSession.ts` gives pdf-lib the
+document without those bytes and puts them back (`leadingBytes.test.ts`). The check on an appended file passed these,
+because MuPDF rebuilt them without saying so; `pagesWithoutRepair` now counts a rebuilt file as one that does not read.

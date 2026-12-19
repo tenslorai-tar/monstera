@@ -1339,7 +1339,7 @@ export function createShellDependencies(composition: ShellComposition): ShellDep
     if (writer === undefined || session === undefined) {
       throw new MissingSessionError(docId, 'mupdf');
     }
-    return writer.serialise(session);
+    return writer.serialise(session, { append: 'or-whole' });
   };
   // WHAT A PDFium READ IS HANDED (ADR-0047's correction of 2026-10-20, R11): `main`'s canonical image, written into the
   // host's area from where `main` keeps it, whenever the command log says it holds every applied entry — and the session's
@@ -1408,7 +1408,7 @@ export function createShellDependencies(composition: ShellComposition): ShellDep
     if (writer === undefined || session === undefined) {
       throw new MissingSessionError(docId, 'mupdf');
     }
-    return writer.serialise(session, { marks: 'engraved' });
+    return writer.serialise(session, { marks: 'engraved', append: 'or-whole' });
   };
 
   // The real supervisor rather than two inline arrows: a stubbed lookup and a

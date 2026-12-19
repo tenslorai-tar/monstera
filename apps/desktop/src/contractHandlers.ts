@@ -3475,8 +3475,8 @@ function signaturesHandler(
     docId,
   }): Promise<Awaited<ReturnType<ContractHandlers['document.signatures']>>> => {
     try {
-      const { signatures, unreadable } = await commands.signatures(docId);
-      return ok({ signatures: signatures.map((signature) => ({ ...signature })), unreadable });
+      const { signatures, unreadable, fileChanged } = await commands.signatures(docId);
+      return ok({ signatures: signatures.map((signature) => ({ ...signature })), unreadable, fileChanged });
     } catch (thrown) {
       if (thrown instanceof DocumentNotOpenError) return err({ code: 'document-not-open' });
       if (thrown instanceof DocumentBusyError) return err({ code: 'document-busy' });

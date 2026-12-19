@@ -13,7 +13,7 @@ import { DocumentLocked } from './engineSeam.js';
 import { AppendRefused } from './appendRefused.js';
 import { openPdfFile, pagesWithoutRepair } from './mupdfOpen.js';
 import { savedEngraved } from './engraveOnSave.js';
-import { FULL_SAVE_TERMS, savedBuffer, savedWithoutOutline } from './saveDepth.js';
+import { appendedBuffer, FULL_SAVE_TERMS, savedBuffer, savedWithoutOutline, withoutOutline } from './saveDepth.js';
 import { signatureValues } from './signatureFields.js';
 import { DOCUMENT_ACCESS_VALUES } from '@monstera/contract/host';
 
@@ -540,7 +540,7 @@ export async function appendedUnderKey(
         // RAW, with its own `/Filter`: the bytes are what the revision wrote, and MuPDF encrypts them on the way out.
         if (from.isStream()) into.writeRawStream(from.readRawStream());
       }
-      return bufferBytes(savedBuffer(target, 'incremental,pretty'));
+      return bufferBytes(appendedBuffer(target, true));
     } finally {
       source.destroy();
       target.destroy();
@@ -591,14 +591,13 @@ function copiedInto(into: mupdf.PDFDocument, from: mupdf.PDFObject, renumbered: 
 }
 
 /**
- * THE ONE PLACE A SAVE'S TERMS ARE DECIDED (B3): the option string `serialise` hands MuPDF, and what it means for the
- * document's signatures — which {@link signaturesKeptBySave} answers from the same decision, so *will this save keep
+ * THE ONE PLACE A SAVE'S TERMS ARE DECIDED (B3): whether `serialise` appends, the option string it hands MuPDF where it
+ * writes whole, and what that means for the document's signatures — which {@link signaturesKeptBySave} answers from the same decision, so *will this save keep
  * the signatures* can never disagree with what the save then writes.
  */
 function saveTermsOf(session: MupdfSession): {
   readonly document: mupdf.PDFDocument;
-  readonly terms: string;
-  /** The terms of a whole save of this session, whichever {@link terms} is: what a copy written uncertified takes. */
+  /** The terms of a WHOLE save of this session: every save that does not append, and the copies written whole anyway. */
   readonly whole: string;
   readonly signatures: number;
   readonly appends: boolean;
@@ -641,14 +640,38 @@ function saveTermsOf(session: MupdfSession): {
   const appends =
     purpose === 'ordinary' && protection === undefined && signatures > 0 && document.canBeSavedIncrementally();
   const whole = [options[purpose], protection ?? ''].filter((term) => term !== '').join(',');
-  const terms = appends ? 'incremental' : whole;
-  return { document, terms, whole, signatures, appends, purpose };
+  return { document, whole, signatures, appends, purpose };
 }
 
 /**
- * Makes the bytes an appended save just wrote the session's document, so the next appended save appends to THEM.
+ * The document's file with its changes appended, checked as another application would read it, the document left as it
+ * was.
  *
- * **The mechanism, measured 2026-11-06 on MuPDF 1.28.0** (`appendedSave.test.ts`): after an incremental save into a
+ * **LEFT AS IT WAS because most of what writes a document is not a save.** An export, a print, a reading of its
+ * signatures and main's refreshed image each wrote the changes as a revision of the open document until 2026-12-19, so a
+ * signed document that had only been exported carried a revision its owner never saved, with whatever the page held at
+ * that moment in it for good. The write is MuPDF's snapshot, which keeps no mark of itself.
+ *
+ * CHECKED WITH THE SESSION'S PASSWORD: a protected file's page tree may sit in an encrypted object stream, which reads
+ * no pages without it (`pagesWithoutRepair`, measured 2026-11-12), and every save of such a file was refused. A document
+ * with nothing to append is its own file, and there is nothing to check.
+ *
+ * @throws {AppendRefused} where the file the append made does not read back as the document
+ */
+function appendedBytes(session: MupdfSession, document: mupdf.PDFDocument, write: () => mupdf.Buffer): ByteImage {
+  const changed = document.hasUnsavedChanges();
+  const bytes = bufferBytes(write());
+  if (!changed) return bytes;
+  const pages = pagesWithoutRepair(bytes, heldPasswords.get(session));
+  if (pages !== document.countPages()) throw new AppendRefused(`its own chain reads ${String(pages)} pages`);
+  return bytes;
+}
+
+/**
+ * Makes the bytes a SAVE just appended the session's document, so the next save appends to THEM: the file a person
+ * saved is kept byte for byte by the one after it, and each save is a revision of its own.
+ *
+ * **The mechanism that made this necessary, measured 2026-11-06 on MuPDF 1.28.0** (`appendedSave.test.ts`): after an incremental save into a
  * buffer, MuPDF takes the cross-reference section it just wrote, at its offset in THAT output, as the document's last
  * one, while the next incremental save is still appended to the bytes the document was opened from. So the second save's
  * new section names as its `/Prev` an offset of a file that is not there: on a signed two-page document, the first save's
@@ -657,22 +680,16 @@ function saveTermsOf(session: MupdfSession): {
  * not repair it sees a file with no pages.
  *
  * MuPDF's model is that the saved file IS the document after an incremental save (it saves over the file it opened); a
- * save into memory leaves the base behind. Reopening the session from the bytes just written puts the two back together,
- * for every route that appends, whichever caller asked and however many saves follow: each appends to the last, and every
- * earlier revision, the signed one included, stays byte for byte. With the password the session was opened with, since a
+ * save into memory leaves the base behind. Reopening the session from the bytes just written puts the two back together:
+ * each save appends to the last, and every earlier one, the signed one included, stays byte for byte. The write no longer
+ * leaves the base behind ({@link appendedBytes}), and a save still reopens, because the next is to be a revision of the
+ * file this one wrote and not of the one before it. With the password the session was opened with, since a
  * protected document keeps its key across an appended save.
  *
  * **A reopen that fails is a save that failed.** The bytes are not handed out, because a file this build cannot open
  * again is the fault this exists to stop.
  */
 function rebasedOn(session: MupdfSession, previous: mupdf.PDFDocument, bytes: ByteImage): void {
-  // READ AS ITS OWN CHAIN STANDS, with no rebuild: `openPdfFile` rebuilds a broken chain on open, which would hide the
-  // very fault. WITH THE SESSION'S PASSWORD: a protected file's page tree may sit in an encrypted object stream, which
-  // reads no pages without it (`pagesWithoutRepair`, measured 2026-11-12), and every save of such a file was refused.
-  const pages = pagesWithoutRepair(bytes, heldPasswords.get(session));
-  if (pages !== previous.countPages()) {
-    throw new AppendRefused(`its own chain reads ${String(pages)} pages`);
-  }
   const { document, access } = openPdfFile(bytes, heldPasswords.get(session));
   if (!(document instanceof mupdf.PDFDocument) || access === 0 || document.countPages() !== previous.countPages()) {
     document.destroy();
@@ -822,24 +839,34 @@ export const mupdfWriter: EngineWriter<MupdfSession> = {
     // INSIDE `promised`, as the lookup always was: a session from elsewhere is refused as a REJECTION, never a
     // synchronous throw from a method that answers a promise (the writer's CONTROL cases).
     return promised(() => {
-      const { document, terms: held, whole, appends: heldAppends } = saveTermsOf(session);
+      const { document, whole, appends } = saveTermsOf(session);
+      const leftOut = options?.outline === 'left-out';
+      // MEASURED BEFORE A COLLECTING SAVE, and refused in words where it would pass the engine's stack (`saveDepth.ts`).
+      const writtenWhole = (): mupdf.Buffer => (leftOut ? savedWithoutOutline(document, whole) : savedBuffer(document, whole));
       // A COPY WRITTEN UNCERTIFIED (ADR-0291 Decision 5) is a WHOLE save, never an appended one: an earlier revision
       // would still hold the certification. Only where there is one to take out; otherwise the save is as held.
       const uncertified = options?.certification === 'removed' && docMdpOf(document) !== null;
+      const inFull = (): ByteImage => {
+        const save = (): mupdf.Buffer => (uncertified ? savedUncertified(document, writtenWhole) : writtenWhole());
+        // A FILE A PERSON KEEPS draws Monstera's placed marks by the page (ADR-0287), and the session is put back after.
+        return bufferBytes(options?.marks === 'engraved' ? savedEngraved(document, save).saved : save());
+      };
       // AND A PERSON WHO CHOSE TO SAVE PAST A REFUSED APPEND (ADR-0291 question 4) is written whole too.
-      const writtenWhole = uncertified || options?.append === 'never';
-      const terms = writtenWhole ? whole : held;
-      const appends = heldAppends && !writtenWhole;
-      // MEASURED BEFORE A COLLECTING SAVE, and refused in words where it would pass the engine's stack (`saveDepth.ts`).
-      const written = (): mupdf.Buffer =>
-        options?.outline === 'left-out' ? savedWithoutOutline(document, terms) : savedBuffer(document, terms);
-      const save = (): mupdf.Buffer => (uncertified ? savedUncertified(document, written) : written());
-      // A FILE A PERSON KEEPS draws Monstera's placed marks by the page (ADR-0287), and the session is put back after.
-      // NOT ON AN APPENDED SAVE: it exists to keep a signature, and page content changed after one is reported by
-      // every validator (Decision 5), so a signed document's marks stay layers.
-      const bytes = bufferBytes(options?.marks === 'engraved' && !appends ? savedEngraved(document, save).saved : save());
-      // AN APPENDED SAVE BECOMES THE SESSION'S BASE: see {@link rebasedOn}.
-      if (appends) rebasedOn(session, document, bytes);
+      if (!appends || uncertified || options?.append === 'never') return inFull();
+      let bytes: ByteImage;
+      try {
+        // NOT ENGRAVED: an append exists to keep a signature, and page content changed after one is reported by every
+        // validator (Decision 5), so a signed document's marks stay layers.
+        bytes = appendedBytes(session, document, () =>
+          leftOut ? withoutOutline(document, () => appendedBuffer(document)) : appendedBuffer(document),
+        );
+      } catch (error) {
+        // WRITTEN WHOLE for a reader of the pages, which an append the file could not take is no reason to refuse.
+        if (error instanceof AppendRefused && options?.append === 'or-whole') return inFull();
+        throw error;
+      }
+      // ONLY A SAVE GOES ON FROM WHAT IT WROTE: see {@link rebasedOn}.
+      if (options?.append === 'saved') rebasedOn(session, document, bytes);
       return bytes;
     });
   },

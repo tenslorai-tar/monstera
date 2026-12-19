@@ -47,12 +47,39 @@ import type { ByteImage } from './engineSeam.js';
  * `parseSpeed` defaults to `ParseSpeeds.Slow`, a zero-delay timer per hundred objects parsed — the reading half of
  * {@link WITHOUT_YIELDS}' mechanism. Pinned for the measurement `monstera/no-unpinned-pdf-load` carries.
  */
-export function openForWriting(image: ByteImage): Promise<PDFDocument> {
+export async function openForWriting(image: ByteImage): Promise<PDFDocument> {
+  const lead = bytesBeforePdf(image);
   // NO EXEMPTION AND NO DISABLE. This call pins the flag, so it passes the rule
   // on its own merits — unlike `geometry.ts` under `no-bare-y-flip`, where the
   // legal spelling is textually identical to the banned one and a file
   // exemption is the only thing that separates them.
-  return PDFDocument.load(image, { updateMetadata: false, forIncrementalUpdate: true, parseSpeed: ParseSpeeds.Fastest });
+  const document = await PDFDocument.load(lead === 0 ? image : image.slice(lead), {
+    updateMetadata: false,
+    forIncrementalUpdate: true,
+    parseSpeed: ParseSpeeds.Fastest,
+  });
+  if (lead > 0) leads.set(document, image.slice(0, lead));
+  return document;
+}
+
+/** The bytes that stood before `%PDF` in a document {@link openForWriting} opened, where there were any. */
+const leads = new WeakMap<PDFDocument, Uint8Array>();
+
+/** How far into a file a reader looks for `%PDF-`: MuPDF's own 1,024 (`pdf-xref.c`, `pdf_load_version`). */
+const HEADER_WINDOW = 1024;
+
+/**
+ * How many bytes stand before `%PDF-`, as a mail gateway or a download script leaves them; 0 where none do, or where
+ * there is no header to find.
+ *
+ * EVERY OFFSET IN A PDF IS COUNTED FROM THE HEADER, and pdf-lib counts the ones it writes from the first byte it was
+ * given. So it is given the document without them, and {@link appendRevision} puts them back in front: measured
+ * 2026-12-19, a file with 31 such bytes got a revision whose offsets were 31 out, which a reader could show only by
+ * rebuilding the file, and whose next save then broke the signature in it.
+ */
+function bytesBeforePdf(image: ByteImage): number {
+  const at = Buffer.from(image.buffer, image.byteOffset, Math.min(image.byteLength, HEADER_WINDOW)).indexOf('%PDF-', 0, 'latin1');
+  return Math.max(at, 0);
 }
 
 
@@ -68,8 +95,14 @@ export function openForWriting(image: ByteImage): Promise<PDFDocument> {
  *
  * @param options `useObjectStreams: false` where a reader of the result needs a classic cross-reference table
  */
-export function appendRevision(document: PDFDocument, options: { readonly useObjectStreams?: boolean } = {}): Promise<Uint8Array> {
-  return document.commit({ ...(options.useObjectStreams === undefined ? {} : { useObjectStreams: options.useObjectStreams }), ...WITHOUT_YIELDS });
+export async function appendRevision(document: PDFDocument, options: { readonly useObjectStreams?: boolean } = {}): Promise<Uint8Array> {
+  const written = await document.commit({ ...(options.useObjectStreams === undefined ? {} : { useObjectStreams: options.useObjectStreams }), ...WITHOUT_YIELDS });
+  const lead = leads.get(document);
+  if (lead === undefined) return written;
+  const whole = new Uint8Array(lead.byteLength + written.byteLength);
+  whole.set(lead);
+  whole.set(written, lead.byteLength);
+  return whole;
 }
 
 /**

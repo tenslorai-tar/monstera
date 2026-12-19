@@ -5492,6 +5492,7 @@ export function openMupdfShim(libraryPath: string): void {
 		saveKept: library.func("int mz_save_kept(void *c, void *d, const char *path)") as unknown as MzNative,
 		textLetters: library.func("int mz_text_letters(intptr_t page, void *out, int capacity, int max_lines, int max_chars, _Out_ int *written, _Out_ int *walked)") as unknown as MzNative,
 		cutLineArt: library.func("int mz_cut_line_art(intptr_t page, intptr_t only, _Out_ int *cut)") as unknown as MzNative,
+		writeRevision: library.func("intptr_t mz_write_revision(intptr_t doc, int pretty)") as unknown as MzNative,
 		redactPage: library.func("int mz_redact_page(intptr_t page, intptr_t only, int black_boxes, int image_method, int line_art, int text, int quality, _Out_ int *rewritten)") as unknown as MzNative,
 	}
 }
@@ -5526,6 +5527,7 @@ interface MzApi {
 	readonly textLetters: MzNative
 	readonly cutLineArt: MzNative
 	readonly redactPage: MzNative
+	readonly writeRevision: MzNative
 }
 
 /** The four options `pdf_redact_page` takes, MuPDF's own values (`PDFPage`'s `REDACT_*` constants). */
@@ -5549,6 +5551,22 @@ export function redactPage(page: PDFPage, options: RedactPageOptions, quality: n
 	if (api.redactPage(page.pointer, only?.pointer ?? 0, Number(options.blackBoxes), options.imageMethod, options.lineArt, options.text, quality, rewritten) !== 0)
 		throw new MupdfNativeError("burn the page's redaction marks in", "the burn-in failed")
 	return rewritten[0] ?? 0
+}
+
+/**
+ * The shim's `mz_write_revision`: the file `document` was opened from with its unsaved changes appended as one
+ * revision, and `document` left as it was, which `saveToBuffer('incremental')` does not do: that takes the section it
+ * wrote as the document's last one. Offsets are counted from `%PDF`, so a file with bytes before it stays readable.
+ * With `pretty`, MuPDF's spaced form, for a document that is written once and dropped.
+ */
+export function writeRevision(document: PDFDocument, pretty: boolean): Buffer {
+	const api = mzApi
+	if (api === undefined)
+		throw new Error("the MuPDF shim is not bound in this process")
+	const pointer = Number(api.writeRevision(document.pointer, Number(pretty)))
+	if (pointer === 0)
+		throw new MupdfNativeError("append the document's changes to its file", "the write failed")
+	return new Buffer(pointer as unknown as Pointer<"fz_buffer">)
 }
 
 /**

@@ -4162,6 +4162,12 @@ export const channels = {
         .readonly(),
       /** A signature this build could not parse at all. */
       unreadable: z.boolean(),
+      /**
+       * Whether the file on disk is no longer the one this document was opened from or last saved to: another program
+       * changed it while it was open here. The signatures are read from the document as it is open, so without this the
+       * answer is of a file that no longer exists, and *unchanged* is said of one something was added to.
+       */
+      fileChanged: z.boolean(),
     }),
     ['document-not-open', 'document-busy', 'document-poisoned', 'engine-unavailable'],
   ),

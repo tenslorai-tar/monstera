@@ -51,8 +51,9 @@ function attempt(image: Uint8Array, password: string | undefined): OpenedPdf {
 }
 
 /**
- * How many pages `image` reads AS ITS OWN CHAIN STANDS: the one attempt at `password`, and none of {@link openPdfFile}'s
- * rebuild, which would hide a broken chain. What an appended save's check reads (`mupdfWriter.ts`' `rebasedOn`).
+ * How many pages `image` reads AS ITS OWN CHAIN STANDS: the one attempt at `password`, and no rebuild, neither
+ * {@link openPdfFile}'s nor the one MuPDF makes by itself where reading the chain throws, which answers every page of a
+ * file whose offsets are wrong and answered for it until 2026-12-19 (a signed file with bytes before `%PDF`). What an appended save's check reads (`mupdfWriter.ts`' `rebasedOn`).
  *
  * **With the password**, because a protected file's page tree may sit in an object stream, and object streams are
  * encrypted: measured 2026-11-12, a file qpdf protected and wrote with object streams reads 0 pages without its password
@@ -62,7 +63,9 @@ function attempt(image: Uint8Array, password: string | undefined): OpenedPdf {
 export function pagesWithoutRepair(image: Uint8Array, password: string | undefined): number {
   const { document, access } = attempt(image, password);
   try {
-    return access <= 0 ? 0 : document.countPages();
+    if (access <= 0 || !(document instanceof mupdf.PDFDocument)) return 0;
+    const pages = document.countPages();
+    return document.wasRepaired() ? 0 : pages;
   } finally {
     document.destroy();
   }

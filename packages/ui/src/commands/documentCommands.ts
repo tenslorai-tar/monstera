@@ -5533,7 +5533,7 @@ export function signaturesCommand(
       // one that appears not to have run.
       const docId = context.docId;
       const signatures = read.value.signatures.map((signature) => ({ ...signature }));
-      const shown = { signatures, unreadable: read.value.unreadable };
+      const shown = { signatures, unreadable: read.value.unreadable, fileChanged: read.value.fileChanged };
       // THE SIGNED VERSIONS ARE CHECKED AFTER THE WINDOW OPENS (ADR-0291 Decision 7, built as written by the owner's
       // decision of 2026-11-13): one at a time, each signature that does not cover the whole file, and each button
       // offered as its check passes. Main keeps each answer for the document's version, so opening it again is instant.
@@ -5542,19 +5542,22 @@ export function signaturesCommand(
         if (!SIGNATURES_SHOWN.safeParse(report).success) return;
         void (async () => {
           const verified: number[] = [];
+          const checkedAt: number[] = [];
           for (const signature of signatures) {
             if (!open) return;
             if (signature.coversDocument && signature.coversWholeFile) continue;
             const checked = await deps.client['document.signedVersionVerifies']({ docId, signedThrough: signature.signedThrough });
             // A CHECK THAT COULD NOT BE MADE offers nothing: the button is for a version known to be there.
-            if (!checked.ok || !checked.value.verifies) continue;
-            verified.push(signature.signedThrough);
-            reply({ ...shown, verified: [...verified] });
+            if (checked.ok && checked.value.verifies) verified.push(signature.signedThrough);
+            // ANSWERED EITHER WAY: a signature that does not verify over the open document waits on this to be called
+            // changed, and one whose check failed is said by what the open document shows.
+            checkedAt.push(signature.signedThrough);
+            reply({ ...shown, verified: [...verified], checked: [...checkedAt] });
           }
         })();
       };
       const chosen = SIGNATURES_RESULT.safeParse(
-        await deps.ask(SIGNATURES_DIALOG_ID, { ...shown, verified: [] }, onReport).finally(() => {
+        await deps.ask(SIGNATURES_DIALOG_ID, { ...shown, verified: [], checked: [] }, onReport).finally(() => {
           open = false;
         }),
       );

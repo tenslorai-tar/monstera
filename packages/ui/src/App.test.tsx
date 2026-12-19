@@ -5071,7 +5071,7 @@ describe('the menu bar, in the shell (ADR-0107)', () => {
     const { client, sent } = answeringClient({
       ...OPEN_DOCUMENT_ANSWERS,
       'document.certification': { certification: { level: 'form-fill', signer: 'Grace Hopper' }, signed: true },
-      'document.signatures': { signatures: [], unreadable: false },
+      'document.signatures': { signatures: [], unreadable: false, fileChanged: false },
     });
     const { container } = render(<App client={client} settings={freshSettings()} />);
     await withDocumentOpen();

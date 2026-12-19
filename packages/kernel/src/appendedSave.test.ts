@@ -112,7 +112,7 @@ async function threeSaves(signed: ByteImage, change: 'every' | 'first', password
       if (change === 'every' || round === 1) await withDocument(session, (document) => {
         document.findPage(0).put('Rotate', (round * 90) % 360);
       });
-      const saved = await mupdfWriter.serialise(session);
+      const saved = await mupdfWriter.serialise(session, { append: 'saved' });
       expect(plainPages(saved), `save ${String(round)}: the page count a plain reader finds`).toBe(PAGES);
       // APPENDED: every earlier file, the signed one included, is this one's first bytes, unchanged.
       expect(Buffer.from(saved.subarray(0, earlier.byteLength)).equals(Buffer.from(earlier)), `save ${String(round)} keeps the earlier bytes`).toBe(true);
@@ -147,8 +147,9 @@ describe('appended saves of a signed document, any number from one session', () 
    * which serialises it again as held (`documentCommands`' `currentInto`, the host's `engine/serialise`); and Save is a
    * third serialise, as a file a person keeps. A serialise with no change since the session opened returns the file's own
    * bytes and writes nothing, so the refresh is the first appended write and Save the second, with no change between
-   * them; without the rebase Save's section sat at the refresh's offset and named itself as its `/Prev` (measured
-   * 2026-11-06, a plain open reading 0 pages). Called at the writer, where both host routes end: the case does not
+   * them; Save's section once sat at the refresh's offset and named itself as its `/Prev` (measured 2026-11-06, a plain
+   * open reading 0 pages). ONLY THE SAVES ARE REVISIONS since 2026-12-19: a refresh appends to the last save's file and
+   * the next save does too, so nothing a refresh wrote is in the file. Called at the writer, where both host routes end: the case does not
    * cross `composition.ts` or the pipe, which pass these options through unchanged.
    */
   it('the application’s sequence: the signatures read on open, a picture, the image refresh, then Save twice', async () => {
@@ -167,11 +168,11 @@ describe('appended saves of a signed document, any number from one session', () 
       });
       let earlier: ByteImage = signed;
       let wrote = 0;
-      for (const [step, write] of [
-        ['the image refresh', () => mupdfWriter.serialise(session)],
-        ['Save', () => mupdfWriter.serialise(session, { marks: 'engraved' })],
-        ['the refresh after Save', () => mupdfWriter.serialise(session)],
-        ['a second Save', () => mupdfWriter.serialise(session, { marks: 'engraved' })],
+      for (const [step, saves, write] of [
+        ['the image refresh', false, () => mupdfWriter.serialise(session, { append: 'or-whole' })],
+        ['Save', true, () => mupdfWriter.serialise(session, { marks: 'engraved', append: 'saved' })],
+        ['the refresh after Save', false, () => mupdfWriter.serialise(session, { append: 'or-whole' })],
+        ['a second Save', true, () => mupdfWriter.serialise(session, { marks: 'engraved', append: 'saved' })],
       ] as const) {
         const saved = await write();
         expect(plainPages(saved), `${step}: the page count a plain reader finds`).toBe(PAGES);
@@ -183,11 +184,12 @@ describe('appended saves of a signed document, any number from one session', () 
           // A SECTION WAS WRITTEN, so it names the last file's newest one.
           expect(previous, `${step}: the newest section names the last file's`).toBe(newestSection(earlier).at);
           wrote += 1;
-          earlier = saved;
+          if (saves) earlier = saved;
         }
       }
-      // THE PICTURE IS IN THE FILE: the refresh appended it, and the case is not one where nothing was ever written.
-      expect(wrote).toBeGreaterThan(0);
+      // THE PICTURE IS IN THE FILE, written by the first refresh and the first Save and by neither after them: a refresh
+      // after a save, and a save after a save, have nothing to write.
+      expect(wrote).toBe(2);
     } finally {
       await mupdfWriter.close(session);
     }
@@ -225,6 +227,41 @@ describe('appended saves of a signed document, any number from one session', () 
     } finally {
       await mupdfWriter.close(session);
     }
+  }, 60_000);
+
+  /**
+   * ONLY A SAVE LEAVES A REVISION (2026-12-19). Until then every write of a signed document became the session's base, so
+   * words added, exported or printed, and then taken back stayed readable in the file the person saved.
+   */
+  it('a write that is not a save leaves nothing in the file saved after it; CONTROL: a save does', async () => {
+    const signed = await applySignDocument(unsigned, { ...command, bytes: certificate });
+    const written = async (between: 'or-whole' | 'saved' | undefined): Promise<ByteImage> => {
+      const session = await mupdfWriter.open(signed);
+      try {
+        await withDocument(session, (document) => {
+          document.findPage(0).put('MonsteraTrial', document.newString('a passing thought'));
+        });
+        const copy = await mupdfWriter.serialise(session, between === undefined ? {} : { append: between });
+        // THE COPY CARRIES THE CHANGE and the signature, as the document on screen does.
+        expect(Buffer.from(copy).includes('a passing thought')).toBe(true);
+        expect(await covering(copy)).toStrictEqual([true]);
+        await withDocument(session, (document) => {
+          document.findPage(0).delete('MonsteraTrial');
+          document.findPage(0).put('Rotate', 90);
+        });
+        return await mupdfWriter.serialise(session, { append: 'saved' });
+      } finally {
+        await mupdfWriter.close(session);
+      }
+    };
+    for (const between of ['or-whole', undefined] as const) {
+      const saved = await written(between);
+      expect(Buffer.from(saved).includes('a passing thought')).toBe(false);
+      expect(newestSection(saved).previous).toBe(newestSection(signed).at);
+      expect(plainPages(saved)).toBe(PAGES);
+      expect(await covering(saved)).toStrictEqual([true]);
+    }
+    expect(Buffer.from(await written('saved')).includes('a passing thought')).toBe(true);
   }, 60_000);
 
   it('SAVE ANYWAY (ADR-0291 Q4): `append: never` writes a signed document WHOLE, which breaks its signature', async () => {
@@ -280,7 +317,7 @@ describe('appended saves of a signed document, any number from one session', () 
         await withDocument(session, (document) => {
           document.findPage(0).put('Rotate', (round * 90) % 360);
         });
-        const saved = await mupdfWriter.serialise(session);
+        const saved = await mupdfWriter.serialise(session, { append: 'saved' });
         // APPENDED, and whole: every earlier file is its first bytes, and with its password it reads its page.
         expect(Buffer.from(saved.subarray(0, earlier.byteLength)).equals(Buffer.from(earlier)), `save ${String(round)}`).toBe(true);
         expect(saved.byteLength).toBeGreaterThan(earlier.byteLength);

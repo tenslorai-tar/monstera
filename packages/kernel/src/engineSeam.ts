@@ -410,11 +410,17 @@ export interface SerialiseOptions {
    */
   readonly certification?: 'removed';
   /**
-   * `never`: the bytes are written WHOLE where a signature would have them appended. Asked only by a person who chose
-   * to save past an append the file could not take (ADR-0291 question 4), and it breaks the signature, which is why it
-   * is asked. Absent: a signed document's save appends, as ADR-0008 rule 2 has it.
+   * How a signed document, which is written by appending (ADR-0008 rule 2), is written. Absent: appended to the bytes
+   * answered, the session LEFT AS IT WAS, and refused as {@link AppendRefused} where the file cannot take it.
+   *
+   * - `saved`: the same, and the bytes become the document the session goes on from. A SAVE, and nothing else: an
+   *   export or a print that did this left a revision in the person's document that they never saved.
+   * - `or-whole`: the same as absent, and written whole where it would be refused. For bytes whose reader wants the pages
+   *   and not the signature, so a signed document exports, prints and shows as any other does.
+   * - `never`: written whole. Asked only by a person who chose to save past a refused append (ADR-0291 question 4),
+   *   and it breaks the signature, which is why it is asked.
    */
-  readonly append?: 'never';
+  readonly append?: 'saved' | 'or-whole' | 'never';
 }
 
 export interface EngineWriter<TSession> {

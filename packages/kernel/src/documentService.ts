@@ -2547,6 +2547,23 @@ export class DocumentService {
     return this.#probeAccess(record.path);
   }
 
+  /**
+   * Whether another program has WRITTEN this document's file since it was opened here or last saved from here, by the
+   * file's size and last-write time against the ones recorded then: what Check signatures has to say, because it reads the
+   * document as it is open. Not {@link checkWriteTarget}, which keys on the change time and is right to: that one moves
+   * when only a name, a permission or an attribute does, and refusing a save over it is safe where telling a person
+   * their file was changed would be false. A file that is gone, or on a disk that keeps no such time, answers no.
+   *
+   * @throws {DocumentNotOpenError} if `docId` is not open.
+   */
+  async fileWrittenElsewhere(docId: DocId): Promise<boolean> {
+    const record = this.#records.get(docId);
+    if (record === undefined) throw new DocumentNotOpenError(docId, 'compare it with its file');
+    const now = await this.#readIdentity(record.path);
+    const { size, modifiedMs } = record.openedIdentity;
+    return now !== null && (now.size !== size || now.modifiedMs !== modifiedMs);
+  }
+
   async #checkWriteTargetNow(docId: DocId): Promise<WriteTargetVerdict> {
     const record = this.#records.get(docId);
     if (record === undefined) {

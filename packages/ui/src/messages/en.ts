@@ -3441,6 +3441,9 @@ export const SIGNATURES_NONE = messageKey('dialog.signatures.none');
 export const SIGNATURES_UNREADABLE = messageKey('dialog.signatures.unreadable');
 export const SIGNATURES_INTACT = messageKey('dialog.signatures.intact');
 export const SIGNATURES_CHANGED = messageKey('dialog.signatures.changed');
+export const SIGNATURES_CHECKING = messageKey('dialog.signatures.checking');
+export const SIGNATURES_KEPT_IN_FILE = messageKey('dialog.signatures.kept-in-file');
+export const SIGNATURES_FILE_CHANGED = messageKey('dialog.signatures.file-changed');
 export const SIGNATURES_APPENDED = messageKey('dialog.signatures.appended');
 export const SIGNATURES_VALID_BETWEEN = messageKey('dialog.signatures.valid-between');
 export const SIGNATURES_NOT_TRUSTED = messageKey('dialog.signatures.not-trusted');
@@ -7388,6 +7391,11 @@ export const EN: Readonly<Record<MessageKey, string>> = {
     'This document carries a signature this application could not read. That is not the same as an invalid one — nothing here can say whether it is good.',
   [SIGNATURES_INTACT]: 'Unchanged since it was signed',
   [SIGNATURES_CHANGED]: 'The document has changed since this signature was made',
+  [SIGNATURES_CHECKING]: 'Checking whether the file still holds the version that was signed…',
+  [SIGNATURES_KEPT_IN_FILE]:
+    'Something was added or changed after this signature was made. The version that was signed is still in the file, unchanged',
+  [SIGNATURES_FILE_CHANGED]:
+    'Another program has changed this file since you opened it, so what is below describes the document as it was then. To check the file as it is now, close this document and open it again.',
   [SIGNATURES_APPENDED]:
     'Intact, but something was added to the document afterwards that this signature does not cover',
   [SIGNATURES_VALID_BETWEEN]: 'Valid from {from} to {to}',

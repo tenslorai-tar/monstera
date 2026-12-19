@@ -254,3 +254,22 @@ has passed. The second stands, as that same section's last line says: the cut is
 the bytes main opened, for the reason the first correction gives (the bytes main opened do not carry the signed bytes
 as their first ones; the file does). So Decision 7 is built as written in where it offers the save, and as the first
 correction of 2026-11-13 says in what it cuts.
+
+## Addition, 2026-12-19 — question 4 run in the application, and what was *not built* is built
+
+**The input.** A signed file with bytes before `%PDF` is one an appended save could not take (ADR-0008's correction of
+this date). With the check able to see it and the fault not yet fixed, all three answers were run in the application on
+such a file, each file read afterwards: Cancel left it byte for byte; *Save a copy…* left it byte for byte and wrote a
+copy holding the change; *Save anyway* wrote the change into it, whole. The fault is then fixed, so that file saves with
+no question and its signature is kept (a step of the release walk). No input is known that reaches the question now.
+
+**An export, a print and a reading no longer touch the open document** (the same correction), and where an append is
+refused they are written whole instead of failing, since what reads them wants the pages (`append: 'or-whole'`). A save
+and a copy still ask.
+
+**Check signatures says what was added, however it came to be there.** Two sentences were untrue. A file another program
+wrote while it was open read as *unchanged*, because the signatures are read from the document as opened: the window now
+says the file has changed and to open it again (`fileWrittenElsewhere`). And with more than a kilobyte after the
+signature MuPDF rebuilds the document, so the signature read as broken though the file still held what was signed: the
+window now waits for Decision 7's own check before it says *changed*, and says the signed version is still in the file
+where it is.

@@ -1,4 +1,4 @@
-import type { Buffer as MupdfBuffer, PDFDocument } from './mupdfRaw.js';
+import { type Buffer as MupdfBuffer, type PDFDocument, writeRevision } from './mupdfRaw.js';
 
 /**
  * How deep MuPDF's collecting save will recurse on a document, worked out BEFORE the save rather than learnt from a
@@ -254,17 +254,33 @@ export function savedBuffer(document: PDFDocument, terms: string): MupdfBuffer {
 }
 
 /**
+ * The document's file with its unsaved changes appended as one revision, the document left as it was. Nothing is
+ * measured: an appended save marks nothing. NEVER `savedBuffer(document, 'incremental')`, which moves the document's own
+ * idea of its last section to the bytes just written (`mupdfWriter.ts`, `rebasedOn`).
+ *
+ * @param pretty MuPDF's spaced form, which `@signpdf` reads (`appendedUnderKey`), for a document that is then dropped
+ */
+export function appendedBuffer(document: PDFDocument, pretty = false): MupdfBuffer {
+  return writeRevision(document, pretty);
+}
+
+/**
  * {@link savedBuffer} of the document with its outline left out: `/Root/Outlines` taken away for the save and put back
  * after it, whatever the save did, so the open document keeps its bookmarks and only the copy has none. What *Save a
  * copy without bookmarks* writes when the outline is what made the document too deep to save.
  */
 export function savedWithoutOutline(document: PDFDocument, terms: string): MupdfBuffer {
+  return withoutOutline(document, () => savedBuffer(document, terms));
+}
+
+/** `save` run with `/Root/Outlines` taken away, and put back after it. */
+export function withoutOutline<T>(document: PDFDocument, save: () => T): T {
   const root = document.getTrailer().get('Root');
   const outlines = root.get('Outlines');
-  if (outlines.isNull()) return savedBuffer(document, terms);
+  if (outlines.isNull()) return save();
   root.delete('Outlines');
   try {
-    return savedBuffer(document, terms);
+    return save();
   } finally {
     root.put('Outlines', outlines);
   }

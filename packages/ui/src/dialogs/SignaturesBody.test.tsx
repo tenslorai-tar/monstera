@@ -42,7 +42,7 @@ describe('SignaturesBody', () => {
   it('heads each signature with its signer, and names every fact beside its value', () => {
     render(
       <InDialog>
-        <SignaturesBody signatures={[SIGNED]} unreadable={false} verified={[]} resolve={() => undefined} update={() => undefined} />
+        <SignaturesBody signatures={[SIGNED]} unreadable={false} checked={[]} fileChanged={false} verified={[]} resolve={() => undefined} update={() => undefined} />
       </InDialog>,
     );
     expect(screen.getByRole('heading', { name: 'Ada Lovelace — Example Ltd' })).toBeDefined();
@@ -57,7 +57,7 @@ describe('SignaturesBody', () => {
   it('leaves out a fact the signature does not carry, rather than naming it over nothing', () => {
     render(
       <InDialog>
-        <SignaturesBody signatures={[{ ...SIGNED, organisation: '', reason: '', location: '' }]} unreadable={false} verified={[]} resolve={() => undefined} update={() => undefined} />
+        <SignaturesBody signatures={[{ ...SIGNED, organisation: '', reason: '', location: '' }]} unreadable={false} checked={[]} fileChanged={false} verified={[]} resolve={() => undefined} update={() => undefined} />
       </InDialog>,
     );
     expect(screen.getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
@@ -70,7 +70,7 @@ describe('SignaturesBody', () => {
       <InDialog>
         <SignaturesBody
           signatures={[{ ...SIGNED, coversWholeFile: false, signedThrough: 18360 }]}
-          unreadable={false}
+          unreadable={false} checked={[]} fileChanged={false}
           verified={[18360]}
           resolve={(answer) => answers.push(answer)}
           update={() => undefined}
@@ -85,7 +85,7 @@ describe('SignaturesBody', () => {
     const short = { ...SIGNED, coversDocument: false, coversWholeFile: false, signedThrough: 18360 };
     render(
       <InDialog>
-        <SignaturesBody signatures={[short]} unreadable={false} verified={[]} resolve={() => undefined} update={() => undefined} />
+        <SignaturesBody signatures={[short]} unreadable={false} checked={[]} fileChanged={false} verified={[]} resolve={() => undefined} update={() => undefined} />
       </InDialog>,
     );
     expect(screen.queryByRole('button', { name: 'Save this signed version…' })).toBeNull();
@@ -93,17 +93,47 @@ describe('SignaturesBody', () => {
     cleanup();
     render(
       <InDialog>
-        <SignaturesBody signatures={[short]} unreadable={false} verified={[9000]} resolve={() => undefined} update={() => undefined} />
+        <SignaturesBody signatures={[short]} unreadable={false} checked={[]} fileChanged={false} verified={[9000]} resolve={() => undefined} update={() => undefined} />
       </InDialog>,
     );
     expect(screen.queryByRole('button', { name: 'Save this signed version…' })).toBeNull();
     cleanup();
     render(
       <InDialog>
-        <SignaturesBody signatures={[short]} unreadable={false} verified={[18360]} resolve={() => undefined} update={() => undefined} />
+        <SignaturesBody signatures={[short]} unreadable={false} checked={[]} fileChanged={false} verified={[18360]} resolve={() => undefined} update={() => undefined} />
       </InDialog>,
     );
     expect(screen.getByRole('button', { name: 'Save this signed version…' })).toBeDefined();
+  });
+
+  it('a signature that does not verify over the open document is CHECKED AGAINST THE FILE before it is called changed', () => {
+    const short = { ...SIGNED, coversDocument: false, coversWholeFile: false, signedThrough: 18360 };
+    const said = (checked: number[], verified: number[]): string | null => {
+      cleanup();
+      render(
+        <InDialog>
+          <SignaturesBody signatures={[short]} unreadable={false} checked={checked} fileChanged={false} verified={verified} resolve={() => undefined} update={() => undefined} />
+        </InDialog>,
+      );
+      return document.querySelector('[data-covers]')?.textContent ?? null;
+    };
+    expect(said([], [])).toBe('Checking whether the file still holds the version that was signed…');
+    expect(said([18360], [18360])).toMatch(/^Something was added or changed after this signature was made\. The version that was signed is still in the file/u);
+    // CONTROL: looked for and not there is the one that has changed, and another signature's check is not this one's.
+    expect(said([18360], [])).toBe('The document has changed since this signature was made');
+    expect(said([9000], [9000])).toMatch(/^Checking/u);
+  });
+
+  it('says the file was changed by another program, above what it says of each signature; CONTROL: not otherwise', () => {
+    for (const fileChanged of [true, false]) {
+      cleanup();
+      render(
+        <InDialog>
+          <SignaturesBody signatures={[SIGNED]} unreadable={false} checked={[]} fileChanged={fileChanged} verified={[]} resolve={() => undefined} update={() => undefined} />
+        </InDialog>,
+      );
+      expect(screen.queryByText(/Another program has changed this file since you opened it/u) !== null).toBe(fileChanged);
+    }
   });
 
   it('reports SHOWN once, after it is drawn, however often it is answered with new props', () => {
@@ -111,7 +141,7 @@ describe('SignaturesBody', () => {
     const short = { ...SIGNED, coversWholeFile: false };
     const body = (verified: number[]): React.JSX.Element => (
       <InDialog>
-        <SignaturesBody signatures={[short]} unreadable={false} verified={verified} resolve={() => undefined} update={(report) => reports.push(report)} />
+        <SignaturesBody signatures={[short]} unreadable={false} checked={[]} fileChanged={false} verified={verified} resolve={() => undefined} update={(report) => reports.push(report)} />
       </InDialog>
     );
     const { rerender } = render(body([]));
@@ -122,7 +152,7 @@ describe('SignaturesBody', () => {
   it('CONTROL: a signature that covers the whole file offers nothing to save, since the file is its signed version', () => {
     render(
       <InDialog>
-        <SignaturesBody signatures={[SIGNED]} unreadable={false} verified={[18360]} resolve={() => undefined} update={() => undefined} />
+        <SignaturesBody signatures={[SIGNED]} unreadable={false} checked={[]} fileChanged={false} verified={[18360]} resolve={() => undefined} update={() => undefined} />
       </InDialog>,
     );
     expect(screen.queryByRole('button', { name: 'Save this signed version…' })).toBeNull();

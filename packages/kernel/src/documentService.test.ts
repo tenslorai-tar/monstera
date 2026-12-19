@@ -1510,6 +1510,28 @@ describe('the canonical image', () => {
     expect(() => service.newerOf(a.docId, asDocId('doc-never-opened'))).toThrow(DocumentNotOpenError);
   });
 
+  it('a file WRITTEN ELSEWHERE is one whose size or write time moved, and a save of this document’s own is not one', async () => {
+    let now: FileIdentity | null = identity();
+    const registry = new CapabilityRegistry();
+    const service = newService(registry, { readIdentity: () => Promise.resolve(now) });
+    const docId = mustOpen(await service.open(registry.mint(original())));
+    const asked = async (next: FileIdentity | null): Promise<boolean> => {
+      now = next;
+      return service.fileWrittenElsewhere(docId);
+    };
+    expect(await asked(identity())).toBe(false);
+    expect(await asked(identity({ size: 2049 }))).toBe(true);
+    expect(await asked(identity({ modifiedMs: 1_700_000_000_001 }))).toBe(true);
+    // CONTROLS: a permission or a name moved, which is what the save's own check refuses over; and a file gone.
+    expect(await asked(identity({ changedMs: 1_700_000_000_999 }))).toBe(false);
+    expect(await asked(null)).toBe(false);
+    // OUR OWN SAVE is the file as this document left it.
+    now = identity({ size: 4096, modifiedMs: 1_700_000_005_000 });
+    await service.run(docId, (context) => context.markSaved(SAVE_WRITER_FOR_TEST));
+    expect(await service.fileWrittenElsewhere(docId)).toBe(false);
+    await expect(service.fileWrittenElsewhere(asDocId('doc-never-opened'))).rejects.toBeInstanceOf(DocumentNotOpenError);
+  });
+
   it('a document that is not open has no file to ask about', async () => {
     const service = newService(new CapabilityRegistry());
     await expect(service.fileAccess(asDocId('doc-never-opened'))).rejects.toBeInstanceOf(DocumentNotOpenError);

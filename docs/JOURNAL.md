@@ -892,6 +892,24 @@ cherry-picked Zag machines, Lingui, zustand (ADR-0005).
 
 ---
 
+## 2026-12-19 — Signed documents: what was added after a signature, and what an export left behind
+
+**Three faults, one file.** (1) *"Save this signed version…" not offered, the signature read as covering the whole file
+although bytes were added* (6e5e1daf, NOT EXPLAINED): the file had been written while its tab was still open, so the
+window described the document as opened. Reproduced in the application by appending to the file with the tab open; the
+walk that met it waited 1.5 s for a close that had not happened. (2) A tail of more than 1,024 bytes after the
+signature reads as *changed*, since MuPDF rebuilds the document and the rebuilt bytes are not the signed ones. (3) Every
+export, reading and refreshed image of a signed document became a revision of it.
+
+**The refused save's question has now been shown to a person's eye.** The input was found by asking what an appended save
+assumes: that the file begins with `%PDF`. 31 bytes in front of it put every offset out by 31, and the file was then
+handed out as sound, because the check that reads it back let MuPDF rebuild it. So the check was blind to the one shape
+it existed for, and had passed since 2026-11-06. Records: ADR-0008's and ADR-0291's sections of this date.
+
+**Transferable:** *an append is a write to the document only when the person asked for one.* The rebase of 2026-11-06 was
+right for a save and was put where every caller passes; nothing failed, because each file it made was valid. What showed
+it was asking what the file holds that nobody saved.
+
 ## 2026-12-19 — One redaction mark alone
 
 The owner's request of that day: *Apply this mark*, on a redaction mark's own menu. MuPDF already had it.

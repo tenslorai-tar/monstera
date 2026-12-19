@@ -68,6 +68,14 @@ export const SIGNATURES_DIALOG = declareDialog({
     signatures: z.array(shownSignatureSchema).max(MAX_SIGNATURES),
     /** Whether a signature was there and could not be read. */
     unreadable: z.boolean(),
+    /** Whether another program changed the file on disk while it is open here, so this describes what was opened. */
+    fileChanged: z.boolean(),
+    /**
+     * Where each signature ends that has been checked against the file, whatever the check found. A signature that does
+     * not verify over the document as it is open may still be whole in the file (a long tail after it makes the document
+     * one the engine rebuilds), so until its check has answered the window says it is checking and never *changed*.
+     */
+    checked: z.array(signedThroughSchema).max(MAX_SIGNATURES),
     /**
      * Where each signature ends whose signed version main checked and found (ADR-0291 Decision 7): only these offer *Save
      * this signed version…*. Empty when the window opens; the opener's replies fill it as each check passes.

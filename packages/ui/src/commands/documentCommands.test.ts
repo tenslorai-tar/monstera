@@ -6138,6 +6138,7 @@ describe('protectDocumentCommand', () => {
                 signedThrough: 18360,
               })),
               unreadable: already.unreadable === true,
+              fileChanged: false,
             }),
           );
         }
@@ -6865,6 +6866,7 @@ describe('protectDocumentCommand', () => {
           },
         ],
         unreadable: false,
+        fileChanged: false,
       };
       const client = clientOver(() => Promise.resolve(ok(answer)));
       const shown: { id: string; props: unknown }[] = [];
@@ -6882,7 +6884,7 @@ describe('protectDocumentCommand', () => {
       }).run(CONTEXT);
 
       // OPENED WITH NONE VERIFIED: the checks start once the window says it is shown, never before it.
-      expect(shown).toStrictEqual([{ id: 'dialog.signatures', props: { ...answer, verified: [] } }]);
+      expect(shown).toStrictEqual([{ id: 'dialog.signatures', props: { ...answer, verified: [], checked: [] } }]);
     });
 
     it('CONTROL: an unsigned document still opens the panel, with an empty list', async () => {
@@ -6891,7 +6893,7 @@ describe('protectDocumentCommand', () => {
       // and this is the case that stops the one above from being *show a
       // dialog only when there is something in it*.
       const client = clientOver(() =>
-        Promise.resolve(ok({ signatures: [], unreadable: false })),
+        Promise.resolve(ok({ signatures: [], unreadable: false, fileChanged: true })),
       );
       const shown: { id: string; props: unknown }[] = [];
 
@@ -6908,7 +6910,7 @@ describe('protectDocumentCommand', () => {
       }).run(CONTEXT);
 
       expect(shown).toStrictEqual([
-        { id: 'dialog.signatures', props: { signatures: [], unreadable: false, verified: [] } },
+        { id: 'dialog.signatures', props: { signatures: [], unreadable: false, fileChanged: true, verified: [], checked: [] } },
       ]);
     });
 
@@ -6931,7 +6933,7 @@ describe('protectDocumentCommand', () => {
         const toasts: string[] = [];
         const client = clientOver((id, params) => {
           sent.push({ id, params });
-          if (id === 'document.signatures') return Promise.resolve(ok({ signatures: [SIGNATURE], unreadable: false }));
+          if (id === 'document.signatures') return Promise.resolve(ok({ signatures: [SIGNATURE], unreadable: false, fileChanged: false }));
           return Promise.resolve(ok(outcome as never));
         });
         await signaturesCommand({
@@ -6970,7 +6972,7 @@ describe('protectDocumentCommand', () => {
         const sent: { id: string; params: unknown }[] = [];
         const client = clientOver((id, params) => {
           sent.push({ id, params });
-          if (id === 'document.signatures') return Promise.resolve(ok({ signatures: [WHOLE, SIGNATURE, FAILS], unreadable: false }));
+          if (id === 'document.signatures') return Promise.resolve(ok({ signatures: [WHOLE, SIGNATURE, FAILS], unreadable: false, fileChanged: false }));
           const { signedThrough } = params as { signedThrough: number };
           return Promise.resolve(ok({ verifies: signedThrough === SIGNATURE.signedThrough } as never));
         });
@@ -7004,8 +7006,16 @@ describe('protectDocumentCommand', () => {
           { docId: CONTEXT.docId, signedThrough: 18360 },
           { docId: CONTEXT.docId, signedThrough: 9000 },
         ]);
-        // ONE REPLY, for the one that verified; the one that did not is never offered.
-        expect(replies).toStrictEqual([{ signatures: [WHOLE, SIGNATURE, FAILS], unreadable: false, verified: [18360] }]);
+        // A REPLY FOR EACH CHECK, the one that failed too, since the window calls a signature changed only once it has
+        // been looked for in the file; and it is never offered.
+        const shown = { signatures: [WHOLE, SIGNATURE, FAILS], unreadable: false, fileChanged: false };
+        await vi.waitFor(() => {
+          expect(replies).toHaveLength(2);
+        });
+        expect(replies).toStrictEqual([
+          { ...shown, verified: [18360], checked: [18360] },
+          { ...shown, verified: [18360], checked: [18360, 9000] },
+        ]);
         close(undefined);
         await running;
       });
@@ -7017,7 +7027,7 @@ describe('protectDocumentCommand', () => {
         let report: DialogReports | undefined;
         const client = clientOver((id) => {
           sent.push(id);
-          if (id === 'document.signatures') return Promise.resolve(ok({ signatures: [SIGNATURE, second], unreadable: false }));
+          if (id === 'document.signatures') return Promise.resolve(ok({ signatures: [SIGNATURE, second], unreadable: false, fileChanged: false }));
           // THE FIRST CHECK ANSWERS ONLY AFTER THE WINDOW CLOSED.
           close(undefined);
           return new Promise((settle) => {

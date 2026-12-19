@@ -880,7 +880,7 @@ export function createEngineHandlers({
       try {
         // `marks: 'engraved'` for a file a person keeps (ADR-0287); absent, the session's bytes as held.
         // `certification: 'removed'` for the copy a certified document's change is made on (ADR-0291).
-        // `append: 'never'` for a person who chose to save past a refused append (ADR-0291 question 4).
+        // `append`: whether a signed document's append is a save, may be written whole instead, or must be (`engineSeam.ts`).
         const bytes = await writer.serialise(held.session, {
           ...(outline === undefined ? {} : { outline }),
           ...(marks === undefined ? {} : { marks }),
@@ -1253,7 +1253,8 @@ export function createEngineHandlers({
       // the direction §9.17's budget exists to prevent. OUTSIDE the catch below:
       // a session that cannot serialise is the engine failing, not a signature
       // that could not be read, and it must not reach a reader as one (GGGGGG-1).
-      const bytes = await writer.serialise(held.session);
+      // `or-whole`: reading a document's signatures is never refused for what appending to it would do.
+      const bytes = await writer.serialise(held.session, { append: 'or-whole' });
       try {
         return { ok: true, value: { signatures: [...(await signatures(held.session, bytes))] } };
       } catch (error) {

@@ -116,10 +116,10 @@ export type StagedMarks = 'as-held' | 'engraved';
 export type StagedCertification = 'kept' | 'removed';
 
 /**
- * Whether a signed document's save appends (`when-signed`, ADR-0008 rule 2, which keeps the signature) or is written
- * whole (`never`), the choice a person makes past an append the file could not take (ADR-0291 question 4).
+ * How a signed document's staged bytes are written: `SerialiseOptions.append`'s three words, and `when-signed` for its
+ * absence (appended, the session left as it was, refused where the file cannot take it, so a person can be asked).
  */
-export type StagedAppend = 'when-signed' | 'never';
+export type StagedAppend = 'when-signed' | NonNullable<SerialiseOptions['append']>;
 
 /** What a staged copy is: every part REQUIRED, so no caller writes a file without saying which (ADR-0287 Decision 6). */
 export interface Staging {
@@ -130,10 +130,13 @@ export interface Staging {
 }
 
 /** The staging an undo checkpoint, a refreshed image and a host's own copy take: the session exactly as held. */
-export const AS_HELD: Staging = { outline: 'kept', marks: 'as-held', certification: 'kept', append: 'when-signed' };
+export const AS_HELD: Staging = { outline: 'kept', marks: 'as-held', certification: 'kept', append: 'or-whole' };
 
-/** The staging a file a person keeps takes, with its outline. */
-export const KEPT_FILE: Staging = { outline: 'kept', marks: 'engraved', certification: 'kept', append: 'when-signed' };
+/** The staging a file that leaves the application takes, with its outline: an upload, a form's POST, a cloud's copy. */
+export const KEPT_FILE: Staging = { outline: 'kept', marks: 'engraved', certification: 'kept', append: 'or-whole' };
+
+/** The document's own SAVE, the one write a signed document's session goes on from. */
+export const SAVED_FILE: Staging = { ...KEPT_FILE, append: 'saved' };
 
 /** A file a person keeps, written WHOLE: what they chose past a refused append, knowing it breaks the signature. */
 export const KEPT_FILE_WHOLE: Staging = { ...KEPT_FILE, append: 'never' };
@@ -442,7 +445,7 @@ export function remoteMupdfLifecycle(
       ...(outline === 'left-out' ? { outline } : {}),
       ...(marks === 'engraved' ? { marks } : {}),
       ...(certification === 'removed' ? { certification } : {}),
-      ...(append === 'never' ? { append } : {}),
+      ...(append === 'when-signed' ? {} : { append }),
     });
     if (!answer.ok) throw serialiseRefusal(answer.error.code);
     const byteLength = answer.value.bytes;
@@ -465,6 +468,8 @@ export function remoteMupdfLifecycle(
         into,
         ...(options?.outline === undefined ? {} : { outline: options.outline }),
         ...(options?.marks === undefined ? {} : { marks: options.marks }),
+        ...(options?.certification === undefined ? {} : { certification: options.certification }),
+        ...(options?.append === undefined ? {} : { append: options.append }),
       });
       if (!answer.ok) throw serialiseRefusal(answer.error.code);
       return takeAnnounced(areas, area, into, answer.value.bytes);

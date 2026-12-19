@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 
 import { strFromU8, unzipSync } from 'fflate';
@@ -1510,7 +1510,33 @@ describe('signatures: only a signature that could not be read answers unreadable
     const commands = reading(() =>
       Promise.reject(new EngineCallFailed('engine/signatures', 'signatures-unreadable')),
     );
-    await expect(commands.signatures(docId)).resolves.toStrictEqual({ signatures: [], unreadable: true });
+    await expect(commands.signatures(docId)).resolves.toStrictEqual({ signatures: [], unreadable: true, fileChanged: false });
+  });
+
+  // FOUND 2026-12-19: bytes added to a signed file while its tab was open read as "Unchanged since it was signed".
+  it('says the FILE CHANGED once another program has written it since it was opened, and not before', async () => {
+    const commands = new DocumentCommands({ ...LOCAL_READS, signatures: () => Promise.resolve([]), documents: service, bus: bus(), engine: engine() });
+    expect((await commands.signatures(docId)).fileChanged).toBe(false);
+    const path = (await service.read(docId, (context) => Promise.resolve(context.path))).value;
+    const asOpened = readFileSync(path);
+    const written = statSync(path).mtime;
+    try {
+      // CONTROL: the change time moves and the content does not, which is not a file somebody wrote.
+      chmodSync(path, 0o444);
+      chmodSync(path, 0o666);
+      expect((await commands.signatures(docId)).fileChanged).toBe(false);
+      writeFileSync(path, Buffer.concat([asOpened, Buffer.from('% added later')]));
+      expect((await commands.signatures(docId)).fileChanged).toBe(true);
+      // THE TIME ALONE: the same length, written again.
+      writeFileSync(path, asOpened);
+      utimesSync(path, written, new Date(written.getTime() + 5000));
+      expect((await commands.signatures(docId)).fileChanged).toBe(true);
+      // GONE is the save's to say, never *changed*.
+      rmSync(path);
+      expect((await commands.signatures(docId)).fileChanged).toBe(false);
+    } finally {
+      writeFileSync(path, asOpened);
+    }
   });
 
   // THE DECISION IS THE ASSERTION: each of these used to resolve to the answer
@@ -2079,7 +2105,8 @@ describe('the handler answers ADR-0009 §9 rather than assuming wrapHandler did'
         }
       };
       // THE ROUTE ASKED FOR A FILE A PERSON KEEPS, and the file on disk has no stamp layer.
-      expect(t.stagings.at(-1)).toStrictEqual({ outline: 'kept', marks: 'engraved', certification: 'kept', append: 'when-signed' });
+      // AND IT IS A SAVE, the one write a signed document goes on from.
+      expect(t.stagings.at(-1)).toStrictEqual({ outline: 'kept', marks: 'engraved', certification: 'kept', append: 'saved' });
       expect(await stampsIn(new Uint8Array(readFileSync(t.path)))).toBe(0);
       // CONTROL: the session still holds the stamp, so it moves until the document is closed.
       expect(await stampsIn(await t.serialised())).toBe(1);

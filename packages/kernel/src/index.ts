@@ -179,6 +179,7 @@ export {
   AS_HELD,
   KEPT_FILE,
   KEPT_FILE_WHOLE,
+  SAVED_FILE,
   type StagedAppend,
   type StagedCertification,
   type StagedMarks,

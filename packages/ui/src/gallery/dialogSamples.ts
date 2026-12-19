@@ -700,13 +700,25 @@ export const DIALOG_SAMPLES: Readonly<Record<string, readonly DialogSample[]>> =
   // EVERY SIGNED VERSION CHECKED AND FOUND (ADR-0291 Decision 7): each sample draws every button it can, as before the
   // checks, and the body still offers none on a signature that covers the whole file.
   'dialog.signatures': [
-    { state: 'opened', props: { signatures: SIGNATURES, unreadable: false, verified: SIGNATURES.map((each) => each.signedThrough) } },
-    { state: 'empty', props: { signatures: [], unreadable: false, verified: [] } },
+    {
+      state: 'opened',
+      props: {
+        signatures: SIGNATURES,
+        unreadable: false,
+        fileChanged: false,
+        checked: SIGNATURES.map((each) => each.signedThrough),
+        verified: SIGNATURES.map((each) => each.signedThrough),
+      },
+    },
+    { state: 'empty', props: { signatures: [], unreadable: false, fileChanged: false, checked: [], verified: [] } },
+    { state: 'file-changed', props: { signatures: SIGNATURES.slice(0, 1), unreadable: false, fileChanged: true, checked: [], verified: [] } },
     {
       state: 'long',
       props: {
         signatures: LONG_SIGNATURES,
         unreadable: false,
+        fileChanged: false,
+        checked: LONG_SIGNATURES.map((each) => each.signedThrough),
         verified: LONG_SIGNATURES.map((each) => each.signedThrough),
       },
     },

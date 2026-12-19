@@ -1482,7 +1482,7 @@ export function createBrowserShim(options: BrowserShimOptions = {}): BrowserShim
     'document.signatures': ({ docId }) => {
       if (!versions.has(docId)) return Promise.resolve(err({ code: 'document-not-open' as const }));
       return Promise.resolve(
-        ok(options.signatures ?? { signatures: [], unreadable: false }),
+        ok(options.signatures ?? { signatures: [], unreadable: false, fileChanged: false }),
       );
     },
 

@@ -4675,6 +4675,78 @@ static fz_image *mz_kind_image_filter(fz_context *ctx, void *opaque, fz_matrix c
     return jpeg != NULL ? jpeg : fz_keep_image(ctx, image);
 }
 
+/* What `mz_write_revision` writes into: the buffer, and how many bytes stand before the document's `%PDF`. */
+typedef struct
+{
+    fz_buffer *buffer;
+    int lead;
+} mz_revision_state;
+
+static void mz_revision_write(fz_context *ctx, void *opaque, const void *data, size_t n)
+{
+    fz_append_data(ctx, ((mz_revision_state *)opaque)->buffer, data, n);
+}
+
+/*
+ * WHERE THE NEXT BYTE GOES, COUNTED FROM `%PDF`, which is what every offset in a PDF is counted from. MuPDF takes each
+ * offset it writes from the output, and subtracts the bytes before `%PDF` itself only when it saves to a path
+ * (`pdf_save_document` sets `opts.bias`; `pdf_write_document`, which a buffer goes through, does not: pdf-write.c
+ * 1.28.0). Without this a file with bytes before `%PDF` gets a revision whose offsets are all too large by that many.
+ */
+static int64_t mz_revision_tell(fz_context *ctx, void *opaque)
+{
+    mz_revision_state *state = opaque;
+    unsigned char *data = NULL;
+    return (int64_t)fz_buffer_storage(ctx, state->buffer, &data) - state->lead;
+}
+
+/*
+ * The document's file as it was opened, with its unsaved changes appended as one revision, as a buffer the caller owns;
+ * NULL on failure. `doc` IS LEFT AS IT WAS: MuPDF's own snapshot, which does not take the section it wrote as the
+ * document's last one, so a write that is not a save (an export, a print, a reading) can be followed by any other.
+ *
+ * With `pretty` it is an incremental write in MuPDF's spaced form, which a snapshot may not be: for a document opened
+ * to be written once and dropped.
+ */
+MZ_EXPORT fz_buffer *mz_write_revision(pdf_document *doc, int pretty)
+{
+    fz_context *ctx = mzg_context();
+    pdf_write_options options = pdf_default_write_options;
+    mz_revision_state state = { 0 };
+    fz_output *out = NULL;
+
+    if (ctx == NULL || doc == NULL)
+        return NULL;
+
+    fz_var(state);
+    fz_var(out);
+
+    fz_try(ctx)
+    {
+        state.buffer = fz_new_buffer(ctx, 8192);
+        state.lead = doc->bias;
+        out = fz_new_output(ctx, 8192, &state, mz_revision_write, NULL, NULL);
+        out->tell = mz_revision_tell;
+        if (pretty)
+        {
+            options.do_incremental = 1;
+            options.do_pretty = 1;
+            pdf_write_document(ctx, doc, out, &options);
+        }
+        else
+            pdf_write_snapshot(ctx, doc, out);
+        fz_close_output(ctx, out);
+    }
+    fz_always(ctx)
+        fz_drop_output(ctx, out);
+    fz_catch(ctx)
+    {
+        fz_drop_buffer(ctx, state.buffer);
+        return NULL;
+    }
+    return state.buffer;
+}
+
 /*
  * Burns `page` in with MuPDF's own `pdf_redact_page` and the four options it takes, then writes each picture it
  * rebuilt from a JPEG as JPEG at `quality` (ADR-0288). `rewritten_out` is how many were.

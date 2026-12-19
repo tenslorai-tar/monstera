@@ -1,11 +1,15 @@
 import { useLingui } from '@lingui/react';
+import type { MessageKey } from '@monstera/shared';
 import { type ReactElement, useEffect, useRef } from 'react';
 
 import {
   SIGNATURES_APPENDED,
   SIGNATURES_CERTIFICATE,
   SIGNATURES_CHANGED,
+  SIGNATURES_CHECKING,
+  SIGNATURES_FILE_CHANGED,
   SIGNATURES_INTACT,
+  SIGNATURES_KEPT_IN_FILE,
   SIGNATURES_LOCATION,
   SIGNATURES_NONE,
   SIGNATURES_NOT_TRUSTED,
@@ -19,8 +23,23 @@ import {
 } from '../messages/en.js';
 import { Button } from '../primitives/Button.js';
 import { DialogFooter, DialogScroll, DialogSection } from '../primitives/Dialog.js';
+import { Problem } from '../primitives/Problem.js';
 import type { DialogAnswering } from '../registries/dialogs.js';
 import type { ShownSignature } from './signatures.js';
+
+/**
+ * The sentence for one signature.
+ *
+ * ONE THAT DOES NOT VERIFY OVER THE OPEN DOCUMENT IS CHECKED AGAINST THE FILE before it is called changed. The engine
+ * rebuilds a file whose last pages of bytes it cannot read, a signed one with more than a kilobyte added after it among
+ * them (measured 2026-12-19), and the rebuilt document is not the bytes that were signed though the file still holds
+ * them: it read as *changed*, which accuses a signer of what somebody else added.
+ */
+function statusOf(signature: ShownSignature, checked: readonly number[], verified: readonly number[]): MessageKey {
+  if (signature.coversDocument) return signature.coversWholeFile ? SIGNATURES_INTACT : SIGNATURES_APPENDED;
+  if (verified.includes(signature.signedThrough)) return SIGNATURES_KEPT_IN_FILE;
+  return checked.includes(signature.signedThrough) ? SIGNATURES_CHANGED : SIGNATURES_CHECKING;
+}
 
 /**
  * What the document's signatures say.
@@ -47,11 +66,15 @@ export default function SignaturesBody({
   signatures,
   unreadable,
   verified,
+  checked,
+  fileChanged,
   resolve,
   update,
 }: {
   readonly signatures: readonly ShownSignature[];
   readonly unreadable: boolean;
+  readonly checked: readonly number[];
+  readonly fileChanged: boolean;
   readonly verified: readonly number[];
 } & DialogAnswering<{ readonly signedThrough: number } | { readonly shown: true }>): ReactElement {
   const { _ } = useLingui();
@@ -81,6 +104,8 @@ export default function SignaturesBody({
   return (
     <>
       <DialogScroll>
+        {/* THE FILE MOVED ON under the open document: said first, because every line below is about what was opened. */}
+        {fileChanged ? <Problem message={_(SIGNATURES_FILE_CHANGED)} /> : null}
         {/* A SECTION PER SIGNATURE, its signer as the heading and each fact NAMED beside its value: as bullets, a
             reason and a place read as two bare lines nobody could tell apart (*"I approve this report"*, *"Head
             office"*), the owner's review 1c. */}
@@ -94,13 +119,7 @@ export default function SignaturesBody({
             <dl className="m-dialog-facts">
               <dt>{_(SIGNATURES_STATUS)}</dt>
               <dd data-covers={String(signature.coversDocument && signature.coversWholeFile)}>
-                {_(
-                  !signature.coversDocument
-                    ? SIGNATURES_CHANGED
-                    : signature.coversWholeFile
-                      ? SIGNATURES_INTACT
-                      : SIGNATURES_APPENDED,
-                )}
+                {_(statusOf(signature, checked, verified))}
               </dd>
               {signature.reason === '' ? null : (
                 <>

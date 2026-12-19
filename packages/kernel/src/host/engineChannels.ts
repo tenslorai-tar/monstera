@@ -2201,8 +2201,8 @@ export function liveSessionChannels() {
           marks: z.literal('engraved').exactOptional(),
           /** `removed`: the bytes carry no certification, written whole (ADR-0291 Decision 5). */
           certification: z.literal('removed').exactOptional(),
-          /** `never`: written whole where a signature would have them appended, a person's choice (ADR-0291 Q4). */
-          append: z.literal('never').exactOptional(),
+          /** How a signed document is written: `SerialiseOptions.append`'s three words, and its absence. */
+          append: z.enum(['saved', 'or-whole', 'never']).exactOptional(),
         })
         .strict(),
       // A COUNT, NOT A NAME. Main already knows where it asked for the bytes;
