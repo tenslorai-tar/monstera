@@ -892,6 +892,86 @@ cherry-picked Zag machines, Lingui, zustand (ADR-0005).
 
 ---
 
+## 2026-12-19 — Stage audit of `7c23088c..7661d135` — findings LLLLLLLLL-1 to LLLLLLLLL-7
+
+Owed before the next commit of this range's work: with it staged, the pre-commit gate read 231 files against a batch of
+200. `npm run audit:scope`: 42 commits, 197 files.
+
+**Method and coverage.** This author read the range's diffs of `packages/kernel`, `packages/contract`, `apps/desktop`,
+`packages/ui`, the release scripts and the rendered cases, and every assertion added to or removed from a modified proof.
+**No reviewer other than the author read it.** The walk programs' diffs and the documents' were read in part only, and
+that is the gap to carry: the full walk this release owes executes the first, and nothing executes the second.
+
+**No check was loosened.** One modified assertion reads like one and is not: `remoteEngine.test.ts` expects `scanTables`
+to be asked for 0 times where it was 1, since a grid drawn in line art with no picture under it is no longer rasterised.
+
+- **LLLLLLLLL-1 (low).** Two declarations had been inserted above another and taken its comment: `TRAILING_REACH` under
+  the ascent and descent's in `operatorEdit.ts`, and `OPTIMIZE_LADDER` and `OPTIMIZE_STEP` each under the other's in
+  `schemas.ts`. One statement in `operatorEdit.ts` sat at the end of the line before it.
+- **LLLLLLLLL-2 (medium).** A recognised word of one character was not a word Edit text could find, so a list's markers
+  and single letters vanished from a recognised line. Fixed inside the range, in `7661d135`.
+- **LLLLLLLLL-3 (low).** The review request's row in `FEATURES.md` named Settings, Advanced; the switch has been on
+  Privacy since 2026-09-27.
+- **LLLLLLLLL-4 (low).** The review note waits for no pointer to be held, and a button let go outside the window is never
+  heard as released, so the note could wait until the next press.
+- **LLLLLLLLL-5 (stated).** The bullet reader reads rows written left to right only, and the round, square and dash
+  shapes; a tick or an arrow stays as the engine reads it.
+- **LLLLLLLLL-6 (stated).** A computer's clock set backwards delays the next review request until it catches up.
+- **LLLLLLLLL-7 (open).** *Save a smaller copy*'s size a person types has never been walked, and the full walk's own
+  process grew from 0.6 GB to 3.7 GB over its 80 minutes. Both are items of the release this range belongs to.
+
+1, 3 and 4 are fixed in the commit after this one.
+
+### 1. Fixes classified
+
+Each of the range's corrections has its mechanism in its commit; none disables a check, widens a type or adds an
+override.
+
+### 2. The easy shape
+
+The bullet reader's first samples were clean print; noise moved the ink and paper levels it compares, and it now takes a
+tenth percentile and a median (`7661d135`).
+
+### 2a. Coverage moved
+
+None.
+
+### 3. CI
+
+The bullets' proof is a step of `ci.yml`. No run has executed this range's last three commits, which are not pushed.
+
+### 4. Non-vacuous
+
+Three guards mutated together, the bullet's convexity bound, the review's gap and the calm moment's busy clause: 10 cases
+red, 2, 6 and 2 in the files that hold them, and green again on restoring.
+
+### 4a. Resolution
+
+`bulletReading.mjs` prints each shape's numbers, for a bullet and for a letter `e`, which it must separate.
+
+### 4b. Positive controls
+
+No new search arrived in the range outside a proof.
+
+### 4c. Derived extents
+
+`proof:scanbullets` declares 8 cases as a literal.
+
+### 5. Executed or asserted
+
+Executed: the unit cases and the proof. Asserted: anything about the review note and the recognised bullets in the
+running application, owed to the walk.
+
+### 6. Architecture
+
+ADR-0299 was committed before the review request that needed it.
+
+### 7. Documents
+
+LLLLLLLLL-3 is the one found.
+
+---
+
 ## 2026-11-18 — Two files the pinned Electron archive does not hold were packed, one of them into the live release
 
 **Found** reading the size of 1.1.2614.0, packed from `1b9ab644`: 509.2 MB against 1.1.2613.0's 401.6 MB, all of it in
