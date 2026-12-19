@@ -1,4 +1,4 @@
-import { MAX_REDACT_MATCHES_PER_PAGE, type PdfRedactImages } from '@monstera/contract/host';
+import { type CommandOfKind, MAX_REDACT_MATCHES_PER_PAGE, type PdfRedactImages } from '@monstera/contract/host';
 import type * as mupdf from './mupdfRaw.js';
 import { cutLineArt, redactPage } from './mupdfRaw.js';
 
@@ -6,7 +6,7 @@ import type { CaptureResult } from './commandLog.js';
 import type { Apply, MupdfSession } from './engineSeam.js';
 import { pruneEmptyFields } from './formFields.js';
 import { withDocument, withDocumentRemoving } from './mupdfWriter.js';
-import { redraw } from './pageAnnotations.js';
+import { annotationAt, redraw } from './pageAnnotations.js';
 import { type PageScope, pagesOf } from './pageScope.js';
 import { keepUnredactedBookmarks } from './redactionOutline.js';
 import { glyphLinesOf, heldToTheirLines } from './redactionQuads.js';
@@ -134,12 +134,18 @@ function overlaps(a: mupdf.Rect, b: mupdf.Rect): boolean {
  * `applyRedactions` — while the control, a mark elsewhere, kept it. A second removal
  * would be a second opinion about what the burn-in already decides.
  */
-function removeCoveredObjects(document: mupdf.PDFDocument, page: mupdf.PDFPage, deleted: Set<number>): void {
+function removeCoveredObjects(
+  document: mupdf.PDFDocument,
+  page: mupdf.PDFPage,
+  deleted: Set<number>,
+  only: mupdf.PDFAnnotation | undefined,
+): void {
   const annotations = page.getAnnotations();
   // A TEXT MARK IS ITS QUADS, as the burn-in reads it: its /Rect is their union, which on a mark over several lines
   // spans the unselected starts and ends of its first and last lines, and an annotation there is not under the mark.
-  const marks = annotations
-    .filter((annotation) => annotation.getType() === 'Redact')
+  // EVERY MARK, or the one being applied: nothing is removed for a mark that stays a mark, and no mark is ever one of
+  // the objects removed, whichever of them another lies over.
+  const marks = (only === undefined ? annotations.filter((annotation) => annotation.getType() === 'Redact') : [only])
     .flatMap((annotation) => {
       const quads = annotation.getQuadPoints();
       return quads.length === 0 ? [boxOf(annotation)] : quads.map(rectOfQuad);
@@ -491,63 +497,103 @@ function rectOfQuad(quad: mupdf.Quad): mupdf.Rect {
  */
 export const applyApplyRedactions: Apply<'mupdf', 'applyRedactions'> = (session, command) =>
   withDocumentRemoving(session, (document) => {
-    const burnedPages: BurnedPage[] = [];
-    // THE PAGES THIS BURN-IN REDACTS: each scoped page holding a mark, which is what a kept bookmark must not point at.
-    const redacted = new Set<number>();
-    const deleted = new Set<number>();
-    for (const index of scopedPages(document, command.pages)) {
-      const page = document.loadPage(index);
-      // A PAGE WITH NO MARKS IS SKIPPED rather than redacted with nothing.
-      // `applyRedactions` on a page with no `/Redact` rewrites its content
-      // stream for no reason, which on a document-wide pass is every page.
-      if (redactMarksOn(page) === 0) continue;
-      redacted.add(index);
-      removeCoveredObjects(document, page, deleted);
-      const pageObject = page.getObject();
-      const before = contentReads(pageObject);
-      // AFTER `before`, which names the forms the page drew as it was: the cut draws its own instance of each, and the
-      // originals are what `removeOtherCopies` must find no longer drawn. Its instances are unreferenced after the
-      // burn-in's own, and this save collects them.
-      cutLineArt(page);
-      // MuPDF'S OWN BURN-IN, through the shim, so a picture it rebuilt from a JPEG goes back to JPEG (ADR-0288).
-      redactPage(
-        page,
-        { blackBoxes: command.cover === 'solid', imageMethod: IMAGE_METHOD[command.images], lineArt: LINE_ART_NONE, text: TEXT_REMOVE },
-        REDACTED_JPEG_QUALITY,
-      );
-      pageObject.delete('Thumb');
-      pageObject.delete('Metadata');
-      burnedPages.push({ page: pageObject, before, after: contentReads(pageObject) });
-    }
-    if (burnedPages.length > 0) {
-      removeOtherCopies(document, burnedPages, deleted);
-      // THE OUTLINE, whole, unless the person asked to keep the bookmarks on pages left untouched and one is left
-      // (ADR-0163's correction of 2026-11-06). BEFORE the renaming, so MuPDF resolves each named destination by the
-      // name the outline still spells; a kept bookmark's name is then renamed with every other reference to it.
-      const root = document.getTrailer().get('Root');
-      if (!command.keepBookmarks || !keepUnredactedBookmarks(document, redacted)) {
-        root.delete('Outlines');
-        if (String(root.get('PageMode')) === '/UseOutlines') root.delete('PageMode');
-      }
-      renameDestinations(document);
-      // READ BEFORE THE DELETE, and only when it is wanted: `/Title` has to come
-      // out of the dictionary this is about to remove.
-      const kept = command.keepTitle ? titleOf(document) : undefined;
-      document.getTrailer().get('Root').delete('Metadata');
-      document.getTrailer().delete('Info');
-      // A FRESH INFO CARRYING ONE KEY, never the original kept and pruned. The
-      // dictionary a document arrives with may hold entries nothing here names —
-      // a producer string, a creation date, a private key — and editing it in
-      // place would keep whichever of those this build has not thought about.
-      // Building a new one makes the set that survives exactly the set written
-      // here, which is the difference between a filter and an allowlist.
-      if (kept !== undefined) {
-        const info = document.newDictionary();
-        info.put('Title', document.newString(kept));
-        document.getTrailer().put('Info', document.addObject(info));
-      }
-    }
+    burnIn(document, scopedPages(document, command.pages), undefined, command);
   });
+
+/**
+ * Burns ONE redact mark into the document and leaves every other a mark (the owner's request of 2026-12-19).
+ *
+ * {@link burnIn} told one mark, so what goes with it is what goes with them all: the objects under it, the page's
+ * thumbnail, the metadata, the bookmarks, the tags' copies of the page's text. What is told apart is only which mark the
+ * engine's filter and the drawing cut read, which is MuPDF's own `pdf_apply_redaction`; another mark that overlaps it, or
+ * lies wholly inside it, is neither burned in nor counted among the objects under it.
+ *
+ * **Refuses an annotation that is not a mark** before anything is written: the handle came from a list the surface read,
+ * and a burn-in that took a comment's box instead would remove what nobody marked.
+ */
+export const applyApplyRedactionMark: Apply<'mupdf', 'applyRedactionMark'> = (session, command) =>
+  withDocumentRemoving(session, (document) => {
+    burnIn(document, scopedPages(document, [command.page]), command.index, command);
+  });
+
+/** The redact mark a handle names on `page`, or a refusal. */
+function redactMarkAt(page: mupdf.PDFPage, index: number): mupdf.PDFAnnotation {
+  const found = annotationAt(page, index);
+  if (found.getType() !== 'Redact') {
+    throw new RangeError(`annotation ${String(index)} of this page is a ${found.getType()}, not a redaction mark`);
+  }
+  return found;
+}
+
+/**
+ * The burn-in itself, on `pages`: every mark of each, or with `mark` the one that handle names, on the one page given.
+ * See {@link applyApplyRedactions}.
+ */
+function burnIn(
+  document: mupdf.PDFDocument,
+  pages: readonly number[],
+  mark: number | undefined,
+  command: Pick<CommandOfKind<'applyRedactions'>, 'cover' | 'images' | 'keepTitle' | 'keepBookmarks'>,
+): void {
+  const burnedPages: BurnedPage[] = [];
+  // THE PAGES THIS BURN-IN REDACTS: each scoped page holding a mark, which is what a kept bookmark must not point at.
+  const redacted = new Set<number>();
+  const deleted = new Set<number>();
+  for (const index of pages) {
+    const page = document.loadPage(index);
+    const only = mark === undefined ? undefined : redactMarkAt(page, mark);
+    // A PAGE WITH NO MARKS IS SKIPPED rather than redacted with nothing.
+    // `applyRedactions` on a page with no `/Redact` rewrites its content
+    // stream for no reason, which on a document-wide pass is every page.
+    if (redactMarksOn(page) === 0) continue;
+    redacted.add(index);
+    removeCoveredObjects(document, page, deleted, only);
+    const pageObject = page.getObject();
+    const before = contentReads(pageObject);
+    // AFTER `before`, which names the forms the page drew as it was: the cut draws its own instance of each, and the
+    // originals are what `removeOtherCopies` must find no longer drawn. Its instances are unreferenced after the
+    // burn-in's own, and this save collects them.
+    cutLineArt(page, only);
+    // MuPDF'S OWN BURN-IN, through the shim, so a picture it rebuilt from a JPEG goes back to JPEG (ADR-0288).
+    redactPage(
+      page,
+      { blackBoxes: command.cover === 'solid', imageMethod: IMAGE_METHOD[command.images], lineArt: LINE_ART_NONE, text: TEXT_REMOVE },
+      REDACTED_JPEG_QUALITY,
+      only,
+    );
+    pageObject.delete('Thumb');
+    pageObject.delete('Metadata');
+    burnedPages.push({ page: pageObject, before, after: contentReads(pageObject) });
+  }
+  if (burnedPages.length === 0) return;
+
+  removeOtherCopies(document, burnedPages, deleted);
+  // THE OUTLINE, whole, unless the person asked to keep the bookmarks on pages left untouched and one is left
+  // (ADR-0163's correction of 2026-11-06). BEFORE the renaming, so MuPDF resolves each named destination by the
+  // name the outline still spells; a kept bookmark's name is then renamed with every other reference to it.
+  const root = document.getTrailer().get('Root');
+  if (!command.keepBookmarks || !keepUnredactedBookmarks(document, redacted)) {
+    root.delete('Outlines');
+    if (String(root.get('PageMode')) === '/UseOutlines') root.delete('PageMode');
+  }
+  renameDestinations(document);
+  // READ BEFORE THE DELETE, and only when it is wanted: `/Title` has to come
+  // out of the dictionary this is about to remove.
+  const kept = command.keepTitle ? titleOf(document) : undefined;
+  document.getTrailer().get('Root').delete('Metadata');
+  document.getTrailer().delete('Info');
+  // A FRESH INFO CARRYING ONE KEY, never the original kept and pruned. The
+  // dictionary a document arrives with may hold entries nothing here names —
+  // a producer string, a creation date, a private key — and editing it in
+  // place would keep whichever of those this build has not thought about.
+  // Building a new one makes the set that survives exactly the set written
+  // here, which is the difference between a filter and an allowlist.
+  if (kept !== undefined) {
+    const info = document.newDictionary();
+    info.put('Title', document.newString(kept));
+    document.getTrailer().put('Info', document.addObject(info));
+  }
+}
 
 /**
  * The document's `/Title`, or `undefined` when it has none worth keeping.
@@ -689,6 +735,8 @@ export const invertMarkMatchesForRedaction = (): never => {
  * prior state *is* — the content somebody asked to have removed. A capture is
  * serialised into main's command log, so recording it would put the redacted
  * text back in memory under a command whose whole purpose was taking it out.
+ *
+ * Both burn-ins take it: what one mark covered is the document's secret as much as what they all did.
  */
 export const captureApplyRedactions = (session: MupdfSession): Promise<CaptureResult<never>> =>
   withDocument(session, () => ({

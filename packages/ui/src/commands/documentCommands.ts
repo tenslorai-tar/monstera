@@ -52,6 +52,7 @@ import { isFormatted } from '../textFormatting.js';
 import { type PagePlans, inverseOf, pageOpOf } from '../pagePlan.js';
 import { findFocus } from '../findFocus.js';
 import { BATES_NUMBER_DIALOG_ID } from '../dialogs/batesNumber.js';
+import type { AnnotationSelection } from '../annotations/selectTool.js';
 import { BATES_NUMBER_RESULT, BATES_NUMBER_SETTINGS, type BatesNumberAnswer } from '../dialogs/batesNumberResult.js';
 import { COMMAND_PROBLEM_DIALOG, COMMAND_PROBLEM_DIALOG_ID } from '../dialogs/commandProblem.js';
 import { fileTooLargeProblem } from '../dialogs/fileTooLarge.js';
@@ -226,6 +227,7 @@ import {
   MOVE_PAGE_EARLIER_TITLE,
   MOVE_PAGE_LATER_TITLE,
   PROTECT_DOCUMENT_COMMAND_TITLE,
+  APPLY_REDACTION_MARK_COMMAND_TITLE,
   APPLY_REDACTIONS_COMMAND_TITLE,
   REDACT_MATCHES_COMMAND_TITLE,
   SANITIZE_DOCUMENT_COMMAND_TITLE,
@@ -6022,6 +6024,54 @@ export function applyRedactionsCommand(
         // AND THE BOOKMARKS, for the same reason (ADR-0163's correction of 2026-11-06).
         keepBookmarks: answer.keepBookmarks,
       });
+    },
+  };
+}
+
+/**
+ * A redaction mark's own menu › Apply this mark — burn that one in and leave every other a mark (the owner, 2026-12-19).
+ *
+ * {@link applyRedactionsCommand}'s window, choices and confirmation, over one mark. OFFERED ONLY WHERE THERE IS EXACTLY
+ * ONE, selected and a redaction mark: a right press selects the mark it lands on, so the menu is that mark's, and with
+ * two selected there is no *this*. It names the mark by the selection's own handle and version, so a document that has
+ * moved refuses it rather than burning in whichever mark now sits at that place.
+ *
+ * The count of the others is main's, read as the burn-in of them all reads it. A refused read says no number and still
+ * asks, for that command's reason: a refusal is never the route past the confirmation.
+ */
+export function applyRedactionMarkCommand(
+  deps: DocumentCommandDeps & {
+    /** {@link applyRedactionsCommand}'s `confirm`: *Confirm before redacting*. */
+    readonly confirm: () => boolean;
+    /** What is selected now, read through a function for the annotation commands' reason. */
+    readonly selection: () => AnnotationSelection | undefined;
+  },
+): UiCommand {
+  const chosen = (): { readonly page: number; readonly index: number; readonly version: DocVersion } | undefined => {
+    const selection = deps.selection();
+    const [only, ...others] = selection?.items ?? [];
+    if (selection === undefined || only?.kind !== 'redact' || others.length > 0) return undefined;
+    return { page: selection.page, index: only.index, version: selection.version };
+  };
+  return {
+    id: 'document.apply-redaction-mark',
+    feedback: VISIBLE,
+    icon: 'ShieldAlert',
+    title: APPLY_REDACTION_MARK_COMMAND_TITLE,
+    // FIRST on the mark's menu: it is what a redaction mark is for.
+    placements: [{ surface: 'context-menu', context: 'annotation', order: 5 }],
+    when: () => chosen() !== undefined,
+    run: async (context): Promise<void> => {
+      const mark = chosen();
+      if (mark === undefined || context.docId === undefined) return;
+      const tally = await tallyPendingRedactions(deps.client, context.docId);
+      const one = { page: mark.page + 1, ...(tally === undefined ? {} : { others: Math.max(tally.marks - 1, 0) }) };
+      const answer = deps.confirm()
+        ? ((await deps.ask(APPLY_REDACTIONS_DIALOG_ID, { one })) as ApplyRedactionsAnswer | undefined)
+        : applyRedactionsDefaults();
+      if (answer === undefined) return;
+      const { cover, images, keepTitle, keepBookmarks } = answer;
+      await applyDocumentCommand(deps, context.docId, { kind: 'applyRedactionMark', ...mark, cover, images, keepTitle, keepBookmarks });
     },
   };
 }

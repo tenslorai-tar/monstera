@@ -229,7 +229,7 @@ describe('the declaration table', () => {
     expect(declared).toContain('replacePage');
   });
 
-  it('CONTROL: exactly twenty-nine kinds declare a target, and the rest answer none', () => {
+  it('CONTROL: exactly the kinds written here declare a target, and the rest answer none', () => {
     // The targets axis's version of the control above, and it carries the
     // second half as well. `never extends X` would satisfy one type-level line
     // on its own; and a table where EVERY command declared a target would
@@ -265,6 +265,8 @@ describe('the declaration table', () => {
       'deleteFormFields',
       // A FLATTEN OF THE SELECTED FIELDS names their places in the walk (ADR-0226 Decision 16).
       'flattenFormFields',
+      // ONE REDACTION MARK BURNED IN, named by its place in the annotation walk.
+      'applyRedactionMark',
       // THE TWO THAT CHANGE OR COPY A FIELD THAT EXISTS (ADR-0193): their handles are positions in the widget walk.
       'editFormFields',
       'duplicateFormField',

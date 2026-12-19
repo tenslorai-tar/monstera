@@ -53,6 +53,8 @@ import { mupdfWriter, withDocument } from './mupdfWriter.js';
 const EXPECTED: readonly CommandKind[] = [
   'flattenFormFields',
   'applyRedactions',
+  // THE BURN-IN OF ONE MARK removes as the one of every mark does (2026-12-19).
+  'applyRedactionMark',
   'sanitizeDocument',
   // CR-DOC-05: what protection removes is the readable form.
   'setDocumentProtection',
@@ -293,6 +295,12 @@ const REMOVAL_CASES: Readonly<Record<string, RemovalCase>> = {
   applyRedactions: {
     fixture: marked,
     payload: { kind: 'applyRedactions', pages: 'all', cover: 'solid', images: 'pixels', keepTitle: false, keepBookmarks: false },
+    residue: redactAnnotations,
+    before: 1,
+  },
+  applyRedactionMark: {
+    fixture: marked,
+    payload: { kind: 'applyRedactionMark', page: 0, index: 0, version: asDocVersion(1), cover: 'solid', images: 'pixels', keepTitle: false, keepBookmarks: false },
     residue: redactAnnotations,
     before: 1,
   },

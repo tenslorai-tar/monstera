@@ -223,6 +223,7 @@ export {
   protectionOptions,
 } from './documentProtection.js';
 export {
+  applyApplyRedactionMark,
   applyApplyRedactions,
   applyMarkMatchesForRedaction,
   captureApplyRedactions,

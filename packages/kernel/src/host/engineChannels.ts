@@ -32,6 +32,7 @@ import {
   flattenFormFieldsSchema,
   setDocumentProtectionSchema,
   applyRedactionsSchema,
+  applyRedactionMarkSchema,
   markMatchesForRedactionSchema,
   sanitizeDocumentSchema,
   setDocumentInformationSchema,
@@ -1248,6 +1249,7 @@ const mupdfCommandSchema = z.discriminatedUnion('kind', [
   // anyway, which is the one place they can do the work.
   setDocumentProtectionSchema,
   applyRedactionsSchema,
+  applyRedactionMarkSchema,
   markMatchesForRedactionSchema,
   sanitizeDocumentSchema,
   setDocumentInformationSchema,

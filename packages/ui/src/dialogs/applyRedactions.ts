@@ -25,8 +25,15 @@ export const APPLY_REDACTIONS_DIALOG_ID = 'dialog.apply-redactions';
  * burn-in scoped to an unmarked page*). The dialog is opened with the count of
  * the document's marks and the pages they are on, from the same read the
  * question before a save counts with (`tallyPendingRedactions`), and its answer
- * carries no page list: the command sends `'all'`, so no answer this dialog can
- * give leaves a mark behind.
+ * carries no page list: the command sends `'all'`, so no answer given to that
+ * count leaves a mark behind.
+ *
+ * ## Or ONE mark, chosen before it opened (the owner, 2026-12-19)
+ *
+ * *Apply this mark* on a mark's own menu opens this same window with `one`, and
+ * it then says that it is that mark alone and how many others stay marks. Which
+ * mark is not a choice in here, so a person cannot change it by mistake, and the
+ * window cannot say *every* while one is meant.
  *
  * ## No `blurred`
  *
@@ -80,6 +87,11 @@ export const APPLY_REDACTIONS_DIALOG = declareDialog({
      * Absent only where main refused the count, and then the dialog claims no number.
      */
     counted: z.object({ marks: z.number().int().positive(), pages: z.number().int().positive() }).strict().optional(),
+    /**
+     * The ONE mark *Apply this mark* applies: its page as a person counts, and how many other marks stay, absent where
+     * main refused the count. Present, the window says one mark and not a count of them.
+     */
+    one: z.object({ page: z.number().int().positive(), others: z.number().int().nonnegative().optional() }).strict().optional(),
   }),
   result: APPLY_REDACTIONS_RESULT,
   component: lazy(() => import('./ApplyRedactionsBody.js')),

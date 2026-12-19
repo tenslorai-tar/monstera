@@ -597,6 +597,8 @@ export interface CommandPrior {
    * the sharper of the two.
    */
   readonly applyRedactions: never;
+  /** **`never`**, for {@link applyRedactions}' rule: what one mark covered must not come back through this log either. */
+  readonly applyRedactionMark: never;
 
   /**
    * Marking by search has no prior state worth recording.

@@ -4,7 +4,7 @@
      equal to it. Regenerate with `npx vitest run packages/ui/src/App.test.tsx -t "manual test checklist" -u`.
      Do not edit by hand. -->
 
-Every command the application registers — 282 — and the checks only the installed window can answer.
+Every command the application registers — 283 — and the checks only the installed window can answer.
 For each command: use it on a real document, see the correct effect, then save, close and reopen and see it kept
 (the wired-tools rule, CLAUDE.md). A command that needs a selection, a second document or a key says so when it
 is not available.
@@ -220,6 +220,7 @@ is not available.
 
 ## Context menus
 
+- [ ] **Apply this mark** · `document.apply-redaction-mark` · Shows: on screen · Help: *Redact (permanently remove) content*
 - [ ] **Close tab** · `document.close-tab` · Shows: on screen · Help: *Close a document that has unsaved changes*
 - [ ] **Copy** · `text.copy` · Shows: a toast · Help: *Select and copy text*
 - [ ] **Edit comment…** · `annotate.edit-selection` · Shows: on screen · Help: *Edit a comment or reply to it*

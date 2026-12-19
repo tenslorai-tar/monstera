@@ -99,6 +99,7 @@ import {
   invertSetDocumentProtection,
 } from './documentProtection.js';
 import {
+  applyApplyRedactionMark,
   applyApplyRedactions,
   applyMarkMatchesForRedaction,
   captureApplyRedactions,
@@ -507,6 +508,12 @@ export const mupdfSpecs = {
   applyRedactions: {
     ...declaredCommands.applyRedactions,
     apply: applyApplyRedactions,
+    capture: captureApplyRedactions,
+    invert: invertApplyRedactions,
+  },
+  applyRedactionMark: {
+    ...declaredCommands.applyRedactionMark,
+    apply: applyApplyRedactionMark,
     capture: captureApplyRedactions,
     invert: invertApplyRedactions,
   },

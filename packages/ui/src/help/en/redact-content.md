@@ -3,7 +3,7 @@ id: redact-content
 title: Redact (permanently remove) content
 summary: Mark text or areas for redaction, check the marks, then remove what is under them for good.
 keywords: [redact, redaction, black out, remove sensitive, censor, hide text permanently, privacy, burn in]
-commands: [annotate.redact-text, annotate.redact, text.redact, document.apply-redactions]
+commands: [annotate.redact-text, annotate.redact, text.redact, document.apply-redactions, document.apply-redaction-mark]
 contexts: [dialog.apply-redactions, protect, comment]
 ---
 Redaction removes content from the document itself, not just covers it. It happens in two steps: first you mark what should go, then you apply the redactions.
@@ -25,6 +25,13 @@ Redaction removes content from the document itself, not just covers it. It happe
 5. Choose **Apply redactions**, then save.
 
 ![The Apply redactions window with its choices and warning](screenshot:redact-content-1)
+
+## Apply one mark only
+
+1. With **Select annotations**, right-click the mark and choose **Apply this mark**.
+2. The same window opens and says it is for this one mark. Make your choices, then choose **Apply this mark**.
+
+Every other mark stays a mark, even one that overlaps it, and nothing under those is removed. The document's properties and bookmarks are treated as they are when you apply them all.
 
 ## Good to know
 

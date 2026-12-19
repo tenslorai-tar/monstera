@@ -5491,8 +5491,8 @@ export function openMupdfShim(libraryPath: string): void {
 		keepInlineImages: library.func("int mz_keep_inline_images(void *c, void *d, int number, _Out_ int *converted, _Out_ int *left)") as unknown as MzNative,
 		saveKept: library.func("int mz_save_kept(void *c, void *d, const char *path)") as unknown as MzNative,
 		textLetters: library.func("int mz_text_letters(intptr_t page, void *out, int capacity, int max_lines, int max_chars, _Out_ int *written, _Out_ int *walked)") as unknown as MzNative,
-		cutLineArt: library.func("int mz_cut_line_art(intptr_t page, _Out_ int *cut)") as unknown as MzNative,
-		redactPage: library.func("int mz_redact_page(intptr_t page, int black_boxes, int image_method, int line_art, int text, int quality, _Out_ int *rewritten)") as unknown as MzNative,
+		cutLineArt: library.func("int mz_cut_line_art(intptr_t page, intptr_t only, _Out_ int *cut)") as unknown as MzNative,
+		redactPage: library.func("int mz_redact_page(intptr_t page, intptr_t only, int black_boxes, int image_method, int line_art, int text, int quality, _Out_ int *rewritten)") as unknown as MzNative,
 	}
 }
 
@@ -5539,14 +5539,14 @@ export interface RedactPageOptions {
 /**
  * The shim's `mz_redact_page` (ADR-0288): MuPDF's own burn-in of the page, after which each picture it rebuilt from a
  * JPEG is written as JPEG at `quality`, its mask kept; every other picture is as the burn-in wrote it. Answers how many
- * were written as JPEG.
+ * were written as JPEG. With `only`, that one mark is burned in and every other stays as it was.
  */
-export function redactPage(page: PDFPage, options: RedactPageOptions, quality: number): number {
+export function redactPage(page: PDFPage, options: RedactPageOptions, quality: number, only?: PDFAnnotation): number {
 	const api = mzApi
 	if (api === undefined)
 		throw new Error("the MuPDF shim is not bound in this process")
 	const rewritten: number[] = [ 0 ]
-	if (api.redactPage(page.pointer, Number(options.blackBoxes), options.imageMethod, options.lineArt, options.text, quality, rewritten) !== 0)
+	if (api.redactPage(page.pointer, only?.pointer ?? 0, Number(options.blackBoxes), options.imageMethod, options.lineArt, options.text, quality, rewritten) !== 0)
 		throw new MupdfNativeError("burn the page's redaction marks in", "the burn-in failed")
 	return rewritten[0] ?? 0
 }
@@ -5554,14 +5554,14 @@ export function redactPage(page: PDFPage, options: RedactPageOptions, quality: n
 /**
  * The shim's `mz_cut_line_art` (ADR-0286): every drawing on the page cut at its redaction marks' edges, through MuPDF's
  * own content filter and stroker, before the burn-in. Answers how many paths were replaced; a page with no mark is left
- * alone and answers 0.
+ * alone and answers 0. With `only`, they are cut at that one mark's edge.
  */
-export function cutLineArt(page: PDFPage): number {
+export function cutLineArt(page: PDFPage, only?: PDFAnnotation): number {
 	const api = mzApi
 	if (api === undefined)
 		throw new Error("the MuPDF shim is not bound in this process")
 	const cut: number[] = [ 0 ]
-	if (api.cutLineArt(page.pointer, cut) !== 0)
+	if (api.cutLineArt(page.pointer, only?.pointer ?? 0, cut) !== 0)
 		throw new MupdfNativeError("cut the page's drawings at its redaction marks", "the pass failed")
 	return cut[0] ?? 0
 }

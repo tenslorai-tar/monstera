@@ -54,7 +54,8 @@ import type { RecognisedWalk } from '../dialogs/ocrOutcome.js';
 import { UNTRACKED } from '../runningTask.js';
 import type { ScanReader } from '../dialogs/scanReader.js';
 import type { ToastAction } from '../primitives/Toast.js';
-import type { CommandContext } from '../registries/commands.js';
+import type { AnnotationSelection } from '../annotations/selectTool.js';
+import type { CommandContext, UiCommand } from '../registries/commands.js';
 import type { DialogReports } from '../registries/dialogs.js';
 import { SettingsRegistry } from '../registries/settings.js';
 import { ALL_SETTINGS } from '../settings/all.js';
@@ -122,6 +123,7 @@ import {
   exportWordCommand,
   generateTocCommand,
   protectDocumentCommand,
+  applyRedactionMarkCommand,
   applyRedactionsCommand,
   redactMatchesCommand,
   sanitizeDocumentCommand,
@@ -5979,6 +5981,112 @@ describe('protectDocumentCommand', () => {
           },
         },
       ]);
+    });
+  });
+
+  /** The RENDERER half of *Apply this mark*; the kernel half is `redactOneMark.test.ts`, read from saved files. */
+  describe('applyRedactionMarkCommand', () => {
+    type Item = AnnotationSelection['items'][number];
+    /** A selection on page 7 at version 4, of the kinds named: neither the page on show nor the document's own version. */
+    const selected = (...kinds: readonly Item['kind'][]): AnnotationSelection => ({
+      page: 6,
+      version: asDocVersion(4),
+      items: kinds.map((kind, at) => ({
+        index: at + 2,
+        rect: { x0: 10, y0: 10, x1: 50, y1: 30 },
+        style: { colour: [0, 0, 0], opacity: 1, borderWidth: null },
+        kind,
+        contents: '',
+        author: '',
+        created: null,
+        blend: 'normal',
+      })),
+    });
+
+    function oneMark(
+      selection: AnnotationSelection | undefined,
+      options: { readonly answer?: unknown; readonly confirm?: boolean; readonly marks?: number | 'refused' } = {},
+    ): { readonly command: UiCommand; readonly sent: { id: string; params: unknown }[]; readonly opened: { id: string; props: unknown }[] } {
+      const sent: { id: string; params: unknown }[] = [];
+      const opened: { id: string; props: unknown }[] = [];
+      const client = clientOver((id, params) => {
+        sent.push({ id, params });
+        if (id !== 'document.annotations') {
+          return Promise.resolve(ok({ version: asDocVersion(5), byteLength: 2048, historyDropped: 0, boxed: [], more: 0, unsealedCopies: [], unsealedUndoCopies: 0 }));
+        }
+        const { marks = 3 } = options;
+        if (marks === 'refused') return Promise.resolve(err({ code: 'document-not-open' }));
+        const annotations = Array.from({ length: marks }, (_unused, index) => ({
+          page: index,
+          index,
+          rect: { x0: 10, y0: 10, x1: 50, y1: 30 },
+          inReplyTo: null,
+          kind: 'redact',
+          style: { colour: [0, 0, 0], opacity: 1, borderWidth: null },
+          contents: '',
+          authored: true,
+          author: '',
+          created: null,
+          blend: 'normal',
+        }));
+        return Promise.resolve(ok({ version: asDocVersion(4), annotations, next: null, truncated: false }));
+      });
+      const command = applyRedactionMarkCommand({
+        client,
+        stamp,
+        signatures,
+        onApplied: () => undefined,
+        ask: (id, props) => {
+          opened.push({ id, props });
+          return Promise.resolve(options.answer);
+        },
+        confirm: () => options.confirm ?? true,
+        selection: () => selection,
+      });
+      return { command, sent, opened };
+    }
+
+    it('is offered on ONE redaction mark, and on nothing else: not a comment, not two marks, not an empty selection', () => {
+      expect(oneMark(selected('redact')).command.when?.(CONTEXT)).toBe(true);
+      for (const other of [selected('square'), selected('redact', 'redact'), selected('redact', 'square'), undefined]) {
+        expect(oneMark(other).command.when?.(CONTEXT)).toBe(false);
+      }
+      expect(oneMark(undefined).command.placements).toStrictEqual([{ surface: 'context-menu', context: 'annotation', order: 5 }]);
+    });
+
+    it('opens the burn-in’s window for THAT mark, saying how many others stay, and sends it by its handle with the choices made', async () => {
+      const { command, sent, opened } = oneMark(selected('redact'), {
+        // NONE OF THESE IS THE DEFAULT, so a command that dropped the answer is seen.
+        answer: { cover: 'none', images: 'remove', keepTitle: true, keepBookmarks: true },
+      });
+      await command.run(CONTEXT);
+      expect(opened).toStrictEqual([{ id: 'dialog.apply-redactions', props: { one: { page: 7, others: 2 } } }]);
+      expect(sent.filter(({ id }) => id !== 'document.annotations')).toStrictEqual([
+        {
+          id: 'document.execute',
+          params: {
+            docId: DOC,
+            command: { kind: 'applyRedactionMark', page: 6, index: 2, version: 4, cover: 'none', images: 'remove', keepTitle: true, keepBookmarks: true },
+          },
+        },
+      ]);
+    });
+
+    it('DISMISSED sends nothing; a refused count still asks, with no number', async () => {
+      const { command, sent, opened } = oneMark(selected('redact'), { marks: 'refused' });
+      await command.run(CONTEXT);
+      expect(opened).toStrictEqual([{ id: 'dialog.apply-redactions', props: { one: { page: 7 } } }]);
+      expect(sent.map(({ id }) => id)).toStrictEqual(['document.annotations']);
+    });
+
+    it('with *Confirm before redacting* OFF, asks nothing and applies the one mark with the window’s own defaults', async () => {
+      const { command, sent, opened } = oneMark(selected('redact'), { confirm: false });
+      await command.run(CONTEXT);
+      expect(opened).toStrictEqual([]);
+      expect(sent.at(-1)?.params).toStrictEqual({
+        docId: DOC,
+        command: { kind: 'applyRedactionMark', page: 6, index: 2, version: 4, cover: 'solid', images: 'pixels', keepTitle: false, keepBookmarks: false },
+      });
     });
   });
 

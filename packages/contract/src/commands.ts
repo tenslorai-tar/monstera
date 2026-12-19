@@ -3820,6 +3820,7 @@ const WALK_NAMED_BY: Readonly<Record<NamesAnAnnotation | NamesAFormField | Names
   editAnnotationText: 'annotation',
   setAnnotationAuthor: 'annotation',
   replyToAnnotation: 'annotation',
+  applyRedactionMark: 'annotation',
   fillFormField: 'field',
   resetForm: 'field',
   showHideFields: 'field',
@@ -5006,6 +5007,24 @@ export const applyRedactionsSchema = z.object({
    */
   keepBookmarks: z.boolean(),
 }).strict();
+
+/**
+ * Burns ONE redact mark into the document and leaves every other a mark (the owner's request of 2026-12-19).
+ *
+ * {@link applyRedactionsSchema}'s choices without its scope, and a handle in the scope's place: the mark's page and its
+ * place in the walk that listed it, at that walk's version, so a document that has moved is refused rather than another
+ * mark burned in. A kind of its own and not an optional field of that one, because the handle's version is what the bus
+ * checks by kind, and a burn-in of everything names no annotation to be stale.
+ */
+export const applyRedactionMarkSchema = applyRedactionsSchema
+  .omit({ kind: true, pages: true })
+  .extend({
+    kind: z.literal('applyRedactionMark'),
+    page: z.number().int().nonnegative(),
+    index: z.number().int().nonnegative(),
+    version: docVersionSchema,
+  })
+  .strict();
 
 /**
  * The encryption schemes this build will WRITE.
@@ -7537,6 +7556,7 @@ export const commandSchema = z.discriminatedUnion('kind', [
   flattenFormFieldsSchema,
   setDocumentProtectionSchema,
   applyRedactionsSchema,
+  applyRedactionMarkSchema,
   markMatchesForRedactionSchema,
   sanitizeDocumentSchema,
   setDocumentInformationSchema,
@@ -7718,6 +7738,9 @@ export const renderableCommandSchema = z.discriminatedUnion('kind', [
   // about which annotations are redactions — with the failure mode that a mark
   // it did not know about survives a burn-in that reported success.
   applyRedactionsSchema,
+  // RENDERABLE: one mark by its handle, which the person pressed, and the same choices. It reports one mark applied and
+  // never all of them, so a mark the renderer did not know about is not what it claimed to remove.
+  applyRedactionMarkSchema,
   // RENDERABLE, and its payload is a term somebody typed plus a scope. What it
   // cannot express is WHERE the matches are: the geometry comes from MuPDF's
   // own page search, which is the only reader that answers *where on this page*
@@ -7977,6 +8000,7 @@ export function targetVersionOf(command: Command | RenderableCommand): DocVersio
   if (command.kind === 'editAnnotationText') return command.version;
   if (command.kind === 'setAnnotationAuthor') return command.version;
   if (command.kind === 'replyToAnnotation') return command.version;
+  if (command.kind === 'applyRedactionMark') return command.version;
   if (command.kind === 'fillFormField') return command.version;
   if (command.kind === 'resetForm') return command.version;
   if (command.kind === 'showHideFields') return command.version;
@@ -8026,6 +8050,8 @@ export type NamesAnAnnotation =
   | 'styleAnnotation'
   | 'editAnnotationText'
   | 'setAnnotationAuthor'
+  // A MARK, burned in alone.
+  | 'applyRedactionMark'
   // THE ONE MEMBER WHOSE INDEX IS NOT THE MARK IT CHANGES. A reply names the
   // annotation it ANSWERS, which is still a handle into this walk and still
   // stale the moment the document moves — the staleness question is about what

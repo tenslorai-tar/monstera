@@ -1943,6 +1943,26 @@ const declarations = {
     purpose: 'removal',
     changes: 'document',
   },
+  // ONE MARK (the owner's request of 2026-12-19): the line above on every axis but one, and that one is the feature. It
+  // names a mark by the walk's handle at a version, so a document that moved is refused rather than another mark burned
+  // in; every other mark stays a mark, which is what the person asked for and the window says.
+  applyRedactionMark: {
+    kind: 'applyRedactionMark',
+    display: 'image',
+    // THE PAGES IT CHANGES (ADR-0262): all, as the burn-in of every mark: it takes the document's own metadata too.
+    pages: 'all',
+    writer: 'mupdf',
+    invertible: false,
+    undo: 'checkpoint',
+    reproducible: true,
+    replay: 'reapply-intent',
+    sources: 'none',
+    targets: 'annotation',
+    reads: 'none',
+    asset: 'none',
+    purpose: 'removal',
+    changes: 'document',
+  },
   markMatchesForRedaction: {
     kind: 'markMatchesForRedaction',
     display: 'image',

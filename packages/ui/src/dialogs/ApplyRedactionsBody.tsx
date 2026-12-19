@@ -10,6 +10,7 @@ import type { ReactElement } from 'react';
 import { useState } from 'react';
 
 import {
+  APPLY_REDACTION_MARK_COMMAND_TITLE,
   APPLY_REDACTIONS_APPLY,
   APPLY_REDACTIONS_COUNT,
   APPLY_REDACTIONS_COVER,
@@ -22,6 +23,8 @@ import {
   APPLY_REDACTIONS_KEEP_TITLE_WARNS,
   APPLY_REDACTIONS_IMAGES_PIXELS,
   APPLY_REDACTIONS_IMAGES_REMOVE,
+  APPLY_REDACTIONS_ONE,
+  APPLY_REDACTIONS_ONE_UNCOUNTED,
   APPLY_REDACTIONS_WARNS,
 } from '../messages/en.js';
 import { Button } from '../primitives/Button.js';
@@ -58,14 +61,20 @@ const IMAGE_TITLES: Readonly<Record<PdfRedactImages, MessageKey>> = {
  * Every mark in the document is removed, and the first line says how many and
  * on how many pages, counted by the command before the dialog opened. A page
  * scope is gone because it could remove nothing while marks stood elsewhere
- * (`applyRedactions.ts`).
+ * (`applyRedactions.ts`). Opened for ONE mark, the first line says it is that one
+ * and that the others stay marks, and the action is named for it.
  *
  * A default export because `declareDialog` takes a `lazy()` component.
  */
 export default function ApplyRedactionsBody({
   counted,
+  one,
   resolve,
-}: { readonly counted?: RedactionTally | undefined } & DialogAnswering<ApplyRedactionsAnswer>): ReactElement {
+}: {
+  readonly counted?: RedactionTally | undefined;
+  /** The one mark *Apply this mark* applies, and how many others stay marks. */
+  readonly one?: { readonly page: number; readonly others?: number | undefined } | undefined;
+} & DialogAnswering<ApplyRedactionsAnswer>): ReactElement {
   const { _ } = useLingui();
   // FROM THE ONE DEFINITION a burn-in without asking applies (`applyRedactionsDefaults`), so what this dialog starts
   // on and what *Confirm before redacting: off* does cannot drift apart. The title is removed by default — ADR-0079:
@@ -82,6 +91,11 @@ export default function ApplyRedactionsBody({
       {counted === undefined ? null : (
         <p className="m-apply-redactions__count" data-redact-count="">
           {_(APPLY_REDACTIONS_COUNT, { marks: counted.marks, pages: counted.pages })}
+        </p>
+      )}
+      {one === undefined ? null : (
+        <p className="m-apply-redactions__count" data-redact-one="">
+          {one.others === undefined ? _(APPLY_REDACTIONS_ONE_UNCOUNTED, { page: one.page }) : _(APPLY_REDACTIONS_ONE, { page: one.page, others: one.others })}
         </p>
       )}
       <Problem message={_(APPLY_REDACTIONS_WARNS)} />
@@ -155,7 +169,7 @@ export default function ApplyRedactionsBody({
 
       <DialogFooter>
         <Button
-          label={APPLY_REDACTIONS_APPLY}
+          label={one === undefined ? APPLY_REDACTIONS_APPLY : APPLY_REDACTION_MARK_COMMAND_TITLE}
           onClick={() => {
             resolve({ cover, images, keepTitle, keepBookmarks });
           }}

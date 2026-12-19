@@ -622,6 +622,7 @@ export {
   type PdfPermission,
   setDocumentProtectionSchema,
   applyRedactionsSchema,
+  applyRedactionMarkSchema,
   markMatchesForRedactionSchema,
   sanitizeDocumentSchema,
   signDocumentSchema,

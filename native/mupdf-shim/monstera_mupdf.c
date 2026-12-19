@@ -4395,9 +4395,9 @@ static void mz_mark_from_points(mz_mark *m, fz_point a, fz_point b, fz_point c, 
 
 /*
  * Cuts every drawing on `page` at its redaction marks' edges (ADR-0286). `cut_out` is how many paths were replaced.
- * A page with no /Redact is left alone.
+ * A page with no /Redact is left alone. `only` is the one mark to cut at, every other left as a mark, or NULL for all.
  */
-MZ_EXPORT int mz_cut_line_art(pdf_page *page, int *cut_out)
+MZ_EXPORT int mz_cut_line_art(pdf_page *page, pdf_annot *only, int *cut_out)
 {
     fz_context *ctx = mzg_context();
     mz_cut_options options = { 0 };
@@ -4422,6 +4422,8 @@ MZ_EXPORT int mz_cut_line_art(pdf_page *page, int *cut_out)
             pdf_obj *qp;
             int n, i;
             if (pdf_dict_get(ctx, obj, PDF_NAME(Subtype)) != PDF_NAME(Redact))
+                continue;
+            if (only != NULL && only != annot)
                 continue;
             qp = pdf_dict_get(ctx, obj, PDF_NAME(QuadPoints));
             n = pdf_array_len(ctx, qp) / 8;
@@ -4676,8 +4678,12 @@ static fz_image *mz_kind_image_filter(fz_context *ctx, void *opaque, fz_matrix c
 /*
  * Burns `page` in with MuPDF's own `pdf_redact_page` and the four options it takes, then writes each picture it
  * rebuilt from a JPEG as JPEG at `quality` (ADR-0288). `rewritten_out` is how many were.
+ *
+ * With `only` not NULL it is MuPDF's `pdf_apply_redaction` of that one mark, the same filter over the same content told
+ * one target (`init_redact_filter`, pdf-clean.c 1.28.0): every other mark stays on the page as it was. The two are one
+ * function to MuPDF and so are one here.
  */
-MZ_EXPORT int mz_redact_page(pdf_page *page, int black_boxes, int image_method, int line_art, int text, int quality, int *rewritten_out)
+MZ_EXPORT int mz_redact_page(pdf_page *page, pdf_annot *only, int black_boxes, int image_method, int line_art, int text, int quality, int *rewritten_out)
 {
     fz_context *ctx = mzg_context();
     mz_note_device *notes = NULL;
@@ -4709,7 +4715,10 @@ MZ_EXPORT int mz_redact_page(pdf_page *page, int black_boxes, int image_method, 
         redact.image_method = image_method;
         redact.line_art = line_art;
         redact.text = text;
-        pdf_redact_page(ctx, page->doc, page, &redact);
+        if (only != NULL)
+            pdf_apply_redaction(ctx, only, &redact);
+        else
+            pdf_redact_page(ctx, page->doc, page, &redact);
 
         /* NO JPEG NOTED, NOTHING MORE: the page is exactly what MuPDF's burn-in wrote. */
         if (jpegs > 0)

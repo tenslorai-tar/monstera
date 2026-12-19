@@ -59,6 +59,7 @@ import {
   deletePageCommand,
   cropPagesCommand,
   protectDocumentCommand,
+  applyRedactionMarkCommand,
   applyRedactionsCommand,
   redactMatchesCommand,
   sanitizeDocumentCommand,
@@ -4668,6 +4669,16 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
         // `SelectionCommandDeps` would hand every selection command a capability none of the others may use.
         editSelectionCommand({ ...selectionDeps, write, wordsOf, ask }),
         replySelectionCommand({ ...selectionDeps, write }),
+        applyRedactionMarkCommand({
+          client,
+          onApplied: applied,
+          ask,
+          stamp,
+          signatures,
+          selection: readSelection,
+          // `applyRedactionsCommand`'s own reading of the setting, for its reason.
+          confirm: () => settings.get(CONFIRM_REDACTION_SETTING.id) !== false,
+        }),
         draftReplyCommand({ selection: readSelection, ask: askAssistant }),
         summariseCommentsCommand({ ask: askAssistant }),
         openAssistantCommand({ open: openAssistant }),

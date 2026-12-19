@@ -3230,6 +3230,9 @@ export const APPLY_REDACTIONS_TITLE = messageKey('dialog.apply-redactions.title'
 export const APPLY_REDACTIONS_WARNS = messageKey('dialog.apply-redactions.warns');
 /** What the burn-in removes, counted: every mark in the document (the owner, 2026-11-10). */
 export const APPLY_REDACTIONS_COUNT = messageKey('dialog.apply-redactions.count');
+export const APPLY_REDACTIONS_ONE = messageKey('dialog.apply-redactions.one');
+export const APPLY_REDACTIONS_ONE_UNCOUNTED = messageKey('dialog.apply-redactions.one-uncounted');
+export const APPLY_REDACTION_MARK_COMMAND_TITLE = messageKey('command.apply-redaction-mark.title');
 export const APPLY_REDACTIONS_COVER = messageKey('dialog.apply-redactions.cover');
 export const APPLY_REDACTIONS_COVER_SOLID = messageKey('dialog.apply-redactions.cover-solid');
 export const APPLY_REDACTIONS_COVER_NONE = messageKey('dialog.apply-redactions.cover-none');
@@ -7143,6 +7146,11 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   // THE OWNER'S EXAMPLE, 2026-11-10: "5 marks on 3 pages will be removed".
   [APPLY_REDACTIONS_COUNT]:
     '{marks, plural, one {# mark} other {# marks}} on {pages, plural, one {# page} other {# pages}} will be removed.',
+  // ONE MARK (the owner's request of 2026-12-19): the window says which one, and that the others are not touched.
+  [APPLY_REDACTIONS_ONE]:
+    'Only the one mark you chose, on page {page}, will be removed. {others, plural, =0 {There is no other mark in this document.} one {The other mark stays a mark, and nothing under it is removed.} other {The other # marks stay marks, and nothing under them is removed.}}',
+  [APPLY_REDACTIONS_ONE_UNCOUNTED]: 'Only the one mark you chose, on page {page}, will be removed. Any other mark stays a mark.',
+  [APPLY_REDACTION_MARK_COMMAND_TITLE]: 'Apply this mark',
   [APPLY_REDACTIONS_COVER]: 'Leave behind',
   [APPLY_REDACTIONS_COVER_SOLID]: 'A filled box',
   [APPLY_REDACTIONS_COVER_NONE]: 'Nothing',

@@ -1119,6 +1119,19 @@ const REDACT_SPEC = `  applyRedactions: {
     replay: 'reapply-intent',
     sources: 'none',
     reads: 'none',
+  },
+  applyRedactionMark: {
+    kind: 'applyRedactionMark',
+    writer: 'mupdf',
+    apply: applyApplyRedactionMark,
+    capture: captureApplyRedactions,
+    invert: invertApplyRedactions,
+    invertible: false,
+    undo: 'checkpoint',
+    reproducible: true,
+    replay: 'reapply-intent',
+    sources: 'none',
+    reads: 'none',
   },`;
 
 /** Filler. Marks by search; the burn-in above is what removes anything. */
@@ -1358,6 +1371,7 @@ const SPEC_IMPORTS = `import {
   applySetDocumentProtection,
   captureSetDocumentProtection,
   invertSetDocumentProtection,
+  applyApplyRedactionMark,
   applyApplyRedactions,
   captureApplyRedactions,
   invertApplyRedactions,
@@ -4225,8 +4239,9 @@ export const partial: CommandOfKind<'rotatePages'> = { kind: 'rotatePages', page
     // 61 since `editDrawnObject` (2026-10-23, ADR-0264): three spelt, 57 counted, one.
     // 62 since `setDocumentInformation` (2026-11-01, ADR-0283): three spelt, 58 counted, one.
     // 64 since `watermarkPicture` and `restyleWatermarkPicture` (2026-12-19, ADR-0300): three spelt, 60 counted, one.
+    // 65 since `applyRedactionMark` (2026-12-19, the owner's request of that day): three spelt, 61 counted, one.
     because:
-      /^Type '\{…\}' is not assignable to type '\{…\}(?: \| \{…\}){2} \| \.\.\. 60 more \.\.\. \| \{…\}'/u,
+      /^Type '\{…\}' is not assignable to type '\{…\}(?: \| \{…\}){2} \| \.\.\. 61 more \.\.\. \| \{…\}'/u,
     // Nothing to exclude: the harness elides every quoted type, so no second
     // property name is in reach of this reason.
     notBecause: null,
