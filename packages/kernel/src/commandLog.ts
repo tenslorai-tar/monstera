@@ -224,6 +224,10 @@ export interface CommandPrior {
    * `apply` consumes as its input image.
    */
   readonly watermarkPages: never;
+  /** **`never`**, for {@link watermarkPages}' reason: a picture is drawn onto the pages the same way (ADR-0300). */
+  readonly watermarkPicture: never;
+  /** **`never`**, for {@link watermarkPages}' reason. */
+  readonly restyleWatermarkPicture: never;
   /**
    * **`never`, for {@link watermarkPages}' reason exactly.**
    *

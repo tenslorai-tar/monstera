@@ -2,6 +2,7 @@ import {
   BlockUnchangedError,
   EditRefusedError,
   FieldEditRefusedError,
+  ImageDecodeRefused,
   NothingToReplaceError,
   ReplaceMovesLineError,
   TextNotInPlaceError,
@@ -48,8 +49,12 @@ export function editRefusalOf(
       | 'text-unchanged'
       | 'engine-unavailable'
       | 'field-edit-refused'
+      | 'picture-unreadable'
     >
   | undefined {
+  // A PICTURE THAT COULD NOT BE READ when its watermark was added (ADR-0300): gone since it was chosen, or refused by the
+  // engine's decoder. Nothing was written, and the person chooses it again or picks another.
+  if (thrown instanceof ImageDecodeRefused) return { code: 'picture-unreadable' };
   // A CHANGE TO A FORM FIELD THAT COULD NOT BE MADE (ADR-0193): a name another field holds, an encrypted document, a copy
   // of a radio option. Nothing was written, and the reason is the whole of what the person needs.
   if (thrown instanceof FieldEditRefusedError) return { code: 'field-edit-refused', detail: { reason: thrown.reason } };

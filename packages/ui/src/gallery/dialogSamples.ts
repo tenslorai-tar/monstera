@@ -746,6 +746,8 @@ export const DIALOG_SAMPLES: Readonly<Record<string, readonly DialogSample[]>> =
         editing: { text: 'CONFIDENTIAL', opacity: 0.25, rotationDegrees: 45, fontSize: 64, family: 'Helvetica', colour: [0.7529, 0, 0] },
       },
     },
+    { state: 'picture', props: { pages: [0] }, steps: [press('Picture')] },
+    { state: 'picture-editing', props: { pages: [0], editing: { opacity: 0.25, rotationDegrees: 0, scale: 0.6 } } },
   ],
   'dialog.header-footer': [
     { state: 'opened', props: { pages: [0] } },

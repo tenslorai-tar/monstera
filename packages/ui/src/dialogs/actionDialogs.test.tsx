@@ -39,7 +39,7 @@ const PAGES = [2] as const;
 const ignore = (): void => undefined;
 
 const BODIES: readonly { readonly name: string; readonly body: ReactNode; readonly firstRow: string | null }[] = [
-  { name: 'Watermark', body: <WatermarkPagesBody pages={PAGES} resolve={ignore} update={ignore} />, firstRow: 'Text' },
+  { name: 'Watermark', body: <WatermarkPagesBody pages={PAGES} resolve={ignore} update={ignore} />, firstRow: 'Watermark with' },
   { name: 'Header and footer', body: <HeaderFooterBody pages={PAGES} resolve={ignore} update={ignore} />, firstRow: 'Header' },
   { name: 'Bates numbers', body: <BatesNumberBody pages={PAGES} resolve={ignore} update={ignore} />, firstRow: 'Prefix' },
   { name: 'Page transition', body: <PageTransitionBody pages={PAGES} resolve={ignore} update={ignore} />, firstRow: 'Transition' },

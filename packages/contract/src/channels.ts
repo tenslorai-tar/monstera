@@ -2742,6 +2742,9 @@ export const channels = {
       // `protection-not-reproducible` IS A PROTECTED DOCUMENT WHOSE USER PASSWORD IS NOT KNOWN (ADR-0220): it was opened
       // with its owner password alone, so a change cannot be written protected as it was. Nothing was changed.
       'protection-not-reproducible',
+      // `picture-unreadable` IS A PICTURE WATERMARK'S (ADR-0300): the file chosen is gone, or the decoder refused it.
+      // Nothing was written; the person chooses it again or picks another.
+      'picture-unreadable',
       // `out-of-memory` IS AN ENGINE HOST KILLED AT ITS MEMORY BUDGET during this command (ADR-0253), with the computer's
       // figures: proven by `main`'s own sampler, never inferred. Any other host ending stays `internal`.
       'out-of-memory',
@@ -3797,6 +3800,7 @@ export const channels = {
                 'nothing-to-replace',
                 'replace-moves-line',
                 'text-unchanged',
+                'picture-unreadable',
                 'document-poisoned',
               ]),
             })
@@ -4741,6 +4745,23 @@ export const channels = {
       z.object({ kind: z.literal('scan-blank') }).strict(),
       /** A scanned signature PDF that needs a password to be read. */
       z.object({ kind: z.literal('scan-locked') }).strict(),
+    ]),
+  ),
+
+  /**
+   * Picks a picture for a watermark (ADR-0300 Decision 4). Main refuses a file past {@link MAX_IMAGE_BYTES} before
+   * reading it and checks it is a picture by its own bytes; what crosses is a handle and the file's name, since the window
+   * shows neither the picture nor where it is. The watermark's command names the handle.
+   */
+  'watermark.pickPicture': channel(
+    'Picks a picture for a watermark, answered as a handle and a file name.',
+    z.object({}).strict(),
+    z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('picked'), handle: fileHandleSchema, name: z.string().min(1).max(MAX_DOCUMENT_NAME_LENGTH) }).strict(),
+      z.object({ kind: z.literal('cancelled') }).strict(),
+      /** Not a PNG or a JPEG by its bytes, or it could not be read. */
+      z.object({ kind: z.literal('unreadable') }).strict(),
+      fileTooLargeSchema,
     ]),
   ),
 

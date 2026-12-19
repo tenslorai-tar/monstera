@@ -5,9 +5,9 @@ import { z } from 'zod';
 import { WATERMARK_PAGES_TITLE } from '../messages/en.js';
 import { declareDialog } from '../registries/dialogs.js';
 import { TARGET_PAGES } from './pageScope.js';
-import { WATERMARK_PAGES_RESULT, WATERMARK_SETTINGS } from './watermarkPagesResult.js';
+import { PICKED_WATERMARK, WATERMARK_ANSWERS, WATERMARK_DRAFT, WATERMARK_RECORD } from './watermarkPagesResult.js';
 
-/** The id `watermarkPagesCommand` opens to collect the text and its appearance. */
+/** The id `watermarkPagesCommand` opens to collect the words or the picture, and how either looks. */
 export const WATERMARK_PAGES_DIALOG_ID = 'dialog.watermark-pages';
 
 /**
@@ -37,9 +37,12 @@ export const WATERMARK_PAGES_DIALOG = declareDialog({
       /** The fonts `app.fontFamilies` answered when the dialog opened; absent where the read failed (ADR-0235). */
       fonts: listedFontFamiliesSchema.optional(),
       /** The recorded settings of the watermark being edited; absent, the window adds one. */
-      editing: WATERMARK_SETTINGS.optional(),
+      editing: WATERMARK_RECORD.optional(),
+      /** The picture main picked after *Choose a picture…*, and the window as it stood when it was asked for (ADR-0300). */
+      picked: PICKED_WATERMARK.optional(),
+      draft: WATERMARK_DRAFT.optional(),
     })
     .strict(),
-  result: WATERMARK_PAGES_RESULT,
+  result: WATERMARK_ANSWERS,
   component: lazy(() => import('./WatermarkPagesBody.js')),
 });

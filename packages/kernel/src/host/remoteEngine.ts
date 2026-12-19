@@ -1107,6 +1107,9 @@ export function remoteMupdfExecution(
         if (!result.ok && result.error.code === 'edit-refused') {
           throw new EditRefusedError(result.error.detail.step, result.error.detail.engineError, 'the MuPDF host refused the object edit');
         }
+        // A PICTURE'S, by the one table both directions read (ADR-0300).
+        const refusal = result.ok ? undefined : hostRefusalFor(result.error.code);
+        if (refusal !== undefined) throw refusal;
         answered('engine/apply', result);
       });
       // NO KIND `engine/apply` CARRIES SETS TEXT, and its host refuses one that drew a box (`engineHandlers.ts`).

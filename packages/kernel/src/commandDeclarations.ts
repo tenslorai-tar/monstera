@@ -758,6 +758,43 @@ const declarations = {
     purpose: 'ordinary',
     changes: 'document',
   },
+  // A PICTURE AS THE WATERMARK (ADR-0300): `watermarkPages`' axes, for its reasons, with `placeImage`'s asset. The same
+  // picture on the same document adds the same object and draws the same stream, so it is reproducible.
+  watermarkPicture: {
+    kind: 'watermarkPicture',
+    display: 'image',
+    // THE PAGES IT CHANGES (ADR-0262): all, as the stamps' are.
+    pages: 'all',
+    writer: 'mupdf',
+    invertible: false,
+    undo: 'checkpoint',
+    reproducible: true,
+    replay: 'reapply-intent',
+    sources: 'none',
+    targets: 'none',
+    reads: 'none',
+    asset: 'bytes',
+    purpose: 'ordinary',
+    changes: 'document',
+  },
+  // ITS LOOK ALONE, the picture taken from the watermark it replaces: the line above with no asset.
+  restyleWatermarkPicture: {
+    kind: 'restyleWatermarkPicture',
+    display: 'image',
+    // THE PAGES IT CHANGES (ADR-0262): all, as the stamps' are.
+    pages: 'all',
+    writer: 'mupdf',
+    invertible: false,
+    undo: 'checkpoint',
+    reproducible: true,
+    replay: 'reapply-intent',
+    sources: 'none',
+    targets: 'none',
+    reads: 'none',
+    asset: 'none',
+    purpose: 'ordinary',
+    changes: 'document',
+  },
   removePageMarks: {
     kind: 'removePageMarks',
     display: 'image',

@@ -188,6 +188,19 @@ test('watermark-1', async ({ page }) => {
   await shoot(page, 'watermark-1', dialog);
 });
 
+test('watermark-2', async ({ page }) => {
+  // THE PICKER'S ANSWER is the shim's: the window shows a file's name and never its picture, so any bytes do.
+  await openApp(page, { library: { pick: { name: 'Company logo.png', bytes: Uint8Array.of(1) } } });
+  await openDocument(page);
+  await runCommand(page, 'Watermark…');
+  await (await theDialog(page)).getByRole('button', { name: 'Picture', exact: true }).click();
+  await (await theDialog(page)).getByRole('button', { name: 'Choose a picture…' }).click();
+  const dialog = await theDialog(page);
+  await expect(dialog.getByText('Company logo.png')).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Opacity (%)' }).fill('20');
+  await shoot(page, 'watermark-2', dialog);
+});
+
 test('word-count-1', async ({ page }) => {
   await openApp(page, { pageLines: sampleLines() });
   await openDocument(page);

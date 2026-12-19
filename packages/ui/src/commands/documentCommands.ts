@@ -172,9 +172,12 @@ import type { OpenedDocument } from './importMarkdown.js';
 import type { PendingRedactionOccasion } from '../dialogs/pendingRedactions.js';
 import { WATERMARK_PAGES_DIALOG_ID } from '../dialogs/watermarkPages.js';
 import {
-  WATERMARK_PAGES_RESULT,
-  WATERMARK_SETTINGS,
+  type PickedWatermark,
+  WATERMARK_ANSWERS,
+  WATERMARK_RECORD,
+  type WatermarkDraft,
   type WatermarkPagesAnswer,
+  type WatermarkPictureAnswer,
 } from '../dialogs/watermarkPagesResult.js';
 import {
   FIND_TITLE,
@@ -2561,23 +2564,70 @@ export function watermarkPagesCommand(deps: DocumentCommandDeps): UiCommand {
       const pages = targetPages(context);
       if (context.docId === undefined || pages.length === 0) return;
       const fonts = await fontListOf(deps.client);
-      const answer = (await deps.ask(WATERMARK_PAGES_DIALOG_ID, { pages: [...pages], fonts })) as
-        | WatermarkPagesAnswer
-        | undefined;
+      const answer = await askWatermark(deps, { pages: [...pages], fonts });
       if (answer === undefined) return;
-
-      await applyDocumentCommand(deps, context.docId, {
-        kind: 'watermarkPages',
-        pages: answer.pages === 'all' ? 'all' : [...answer.pages],
-        text: answer.text,
-        opacity: answer.opacity,
-        rotationDegrees: answer.rotationDegrees,
-        family: answer.family,
-        fontSize: answer.fontSize,
-        ...(answer.colour === undefined ? {} : { colour: answer.colour }),
-      });
+      await applyDocumentCommand(deps, context.docId, watermarkCommandOf(answer, answer.pages === 'all' ? 'all' : [...answer.pages], false));
     },
   };
+}
+
+/**
+ * Opens the Watermark window and answers what it settled on, asking main for a picture each time *Choose a picture…* is
+ * pressed (ADR-0300 Decision 4): the window answers with everything it holds, main's picker runs, and the window is
+ * asked again with that and the picture's name. A cancelled picker brings the window back as it was. `undefined` is a
+ * window the person closed.
+ */
+async function askWatermark(
+  deps: Pick<DocumentCommandDeps, 'ask' | 'client'>,
+  props: Readonly<Record<string, unknown>>,
+): Promise<WatermarkPagesAnswer | WatermarkPictureAnswer | undefined> {
+  let picked: PickedWatermark | undefined;
+  let draft: WatermarkDraft | undefined;
+  for (;;) {
+    const answered = WATERMARK_ANSWERS.safeParse(
+      await deps.ask(WATERMARK_PAGES_DIALOG_ID, {
+        ...props,
+        ...(picked === undefined ? {} : { picked }),
+        ...(draft === undefined ? {} : { draft }),
+      }),
+    );
+    if (!answered.success) return undefined;
+    if (!('pick' in answered.data)) return answered.data;
+    draft = answered.data.pick;
+    const answer = await deps.client['watermark.pickPicture']({});
+    if (!answer.ok) {
+      reportProblem(deps, answer.error);
+      return undefined;
+    }
+    if (answer.value.kind === 'picked') {
+      picked = { handle: answer.value.handle, name: answer.value.name };
+    } else if (answer.value.kind !== 'cancelled') {
+      // REFUSED BY ITS BYTES OR ITS SIZE: said before the window is asked again, with the picture chosen before it, if any.
+      await deps.ask(
+        INSERT_IMAGE_PROBLEM_DIALOG_ID,
+        answer.value.kind === 'too-large' ? fileTooLargeProblem(answer.value) : { reason: 'unreadable' as const },
+      );
+    }
+  }
+}
+
+/**
+ * The command a Watermark window's answer means: words, a picture by its handle, or on Edit the picture already there with
+ * another look. `replace` is Edit's (ADR-0246 Decision 3), and the last of the three is always one.
+ */
+function watermarkCommandOf(
+  answer: WatermarkPagesAnswer | WatermarkPictureAnswer,
+  pages: PageSet | 'all',
+  replace: boolean,
+): DispatchableCommand {
+  const replaces = replace ? { replace: true as const } : {};
+  if ('text' in answer) {
+    const { pages: _scope, colour, ...settings } = answer;
+    return { kind: 'watermarkPages', ...settings, ...(colour === undefined ? {} : { colour }), pages, ...replaces };
+  }
+  const { pages: _scope, picked, ...look } = answer;
+  if (picked === undefined) return { kind: 'restyleWatermarkPicture', ...look, pages };
+  return { kind: 'watermarkPicture', ...look, picked, pages, ...replaces };
 }
 
 /**
@@ -2591,6 +2641,8 @@ export function watermarkPagesCommand(deps: DocumentCommandDeps): UiCommand {
 interface MarkKindRow<TSettings> {
   readonly dialog: string;
   readonly settings: z.ZodType<TSettings>;
+  /** How the window is asked, where one asking is not the whole of it; absent, {@link dialog} is asked once. */
+  readonly open?: (deps: Pick<DocumentCommandDeps, 'ask' | 'client'>, props: Readonly<Record<string, unknown>>) => Promise<unknown>;
   /** The dialog's answer, as Edit's command: the add command with the read's pages and `replace` (Decision 3). */
   readonly edit: (answer: unknown, pages: PageSet) => DispatchableCommand | undefined;
   readonly editId: string;
@@ -2605,12 +2657,13 @@ interface MarkKindRow<TSettings> {
 const MARK_KINDS: Readonly<Record<PageMarkKind, MarkKindRow<unknown>>> = {
   watermark: {
     dialog: WATERMARK_PAGES_DIALOG_ID,
-    settings: WATERMARK_SETTINGS,
+    settings: WATERMARK_RECORD,
+    // THE WATERMARK'S WINDOW may ask for a picture on the way to its answer (ADR-0300).
+    open: askWatermark,
     edit: (answer, pages) => {
-      const read = WATERMARK_PAGES_RESULT.safeParse(answer);
-      if (!read.success) return undefined;
-      const { pages: _scope, ...settings } = read.data;
-      return { kind: 'watermarkPages', ...settings, pages, replace: true };
+      const read = WATERMARK_ANSWERS.safeParse(answer);
+      if (!read.success || 'pick' in read.data) return undefined;
+      return watermarkCommandOf(read.data, pages, true);
     },
     editId: 'document.edit-watermark',
     editTitle: EDIT_WATERMARK_COMMAND_TITLE,
@@ -2725,7 +2778,8 @@ export function editPageMarksCommand(kind: PageMarkKind): (deps: DocumentCommand
       }
       const editing = recordedSettingsOf(row, marks[kind].settings);
       const fonts = await fontListOf(deps.client);
-      const answer = await deps.ask(row.dialog, { pages: [...pages], fonts, ...(editing === undefined ? {} : { editing }) });
+      const props = { pages: [...pages], fonts, ...(editing === undefined ? {} : { editing }) };
+      const answer = await (row.open === undefined ? deps.ask(row.dialog, props) : row.open(deps, props));
       if (answer === undefined) return;
       const command = row.edit(answer, found);
       if (command === undefined) return;

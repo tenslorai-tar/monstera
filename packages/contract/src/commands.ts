@@ -487,6 +487,63 @@ export const watermarkPagesSchema = z.object({
 }).strict();
 
 /**
+ * How large a picture watermark may be asked to be, as a share of the largest it can be inside the page at its own
+ * proportions ({@link watermarkPictureSchema}): four times that covers any page with any picture less than four times
+ * as long as the page is, which is what a person asking for more than the whole page wants.
+ */
+export const MAX_WATERMARK_SCALE = 4;
+
+/**
+ * A picture watermark's look: what its window collects and what its record holds, with no picture in either.
+ *
+ * `opacity` and `rotationDegrees` are {@link watermarkPagesSchema}'s. `scale` is a SHARE OF THE PAGE (ADR-0300
+ * Decision 3): 1 is the largest the picture can be, at its own proportions, inside the page as the reader sees it and
+ * before it is turned, so one number suits a document of mixed page sizes and no position crosses.
+ */
+const pictureLookShape = {
+  opacity: z.number().min(0).max(1),
+  rotationDegrees: z.number().min(-360).max(360),
+  scale: z.number().positive().max(MAX_WATERMARK_SCALE),
+} as const;
+
+/** The pages a watermark is drawn on, {@link watermarkPagesSchema}'s union. */
+const watermarkScope = z.union([z.literal('all'), pageSetSchema]);
+
+/**
+ * Draw a picture as the watermark
+ * ([ADR-0300](../../../docs/DECISIONS/0300-a-watermark-may-be-a-picture.md)).
+ *
+ * The bytes are `placeImage`'s in every respect (ADR-0044): main reads the file, the declaration says `asset: 'bytes'`,
+ * and no media type is carried, since the decoder reads the bytes.
+ */
+export const watermarkPictureSchema = z
+  .object({
+    kind: z.literal('watermarkPicture'),
+    pages: watermarkScope,
+    bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array && value.byteLength > 0 && value.byteLength <= MAX_IMAGE_BYTES, {
+      message: 'not a picture within MAX_IMAGE_BYTES',
+    }),
+    ...pictureLookShape,
+    replace: replacesStampsSchema,
+  })
+  .strict();
+
+/**
+ * {@link watermarkPictureSchema} AS A RENDERER SENDS IT: the file by the handle main answered when it was picked, where
+ * main's command has its bytes (ADR-0300 Decision 4). Derived, so a field the command gains is one a renderer sends, and
+ * the bytes have no field here to travel in.
+ */
+export const watermarkPictureRequestSchema = watermarkPictureSchema.omit({ bytes: true }).extend({ picked: fileHandleSchema }).strict();
+
+/**
+ * Change a picture watermark's look and keep its picture (ADR-0300 Decision 5): three numbers, and the engine takes the
+ * picture from the watermark this replaces. Always a replacement, so it has no `replace` to say so.
+ */
+export const restyleWatermarkPictureSchema = z
+  .object({ kind: z.literal('restyleWatermarkPicture'), pages: watermarkScope, ...pictureLookShape })
+  .strict();
+
+/**
  * The three slots one edge of a page carries.
  *
  * Left, centre and right is what every application this one replaces offers,
@@ -7442,6 +7499,8 @@ export const commandSchema = z.discriminatedUnion('kind', [
   insertBlankPageSchema,
   cropPagesSchema,
   watermarkPagesSchema,
+  watermarkPictureSchema,
+  restyleWatermarkPictureSchema,
   headerFooterPagesSchema,
   batesNumberPagesSchema,
   removePageMarksSchema,
@@ -7530,6 +7589,10 @@ export const renderableCommandSchema = z.discriminatedUnion('kind', [
   insertBlankPageSchema,
   cropPagesSchema,
   watermarkPagesSchema,
+  // THE ONE MEMBER THAT IS NOT THE COMMAND'S OWN SCHEMA (ADR-0300 Decision 4): the picked file's handle where the
+  // command has its bytes, which main puts in before anything else reads the command.
+  watermarkPictureRequestSchema,
+  restyleWatermarkPictureSchema,
   headerFooterPagesSchema,
   batesNumberPagesSchema,
   removePageMarksSchema,
@@ -7732,6 +7795,9 @@ export const renderableCommandSchema = z.discriminatedUnion('kind', [
 /** A command a renderer may send. */
 export type RenderableCommand = z.infer<typeof renderableCommandSchema>;
 
+/** The one a renderer sends with a handle where main's command has a picture's bytes ({@link watermarkPictureRequestSchema}). */
+export type WatermarkPictureRequest = z.infer<typeof watermarkPictureRequestSchema>;
+
 /** A command with its stamp removed, where it has one. */
 type Unstamped<C> = C extends { readonly stamp: AnnotationStamp } ? Omit<C, 'stamp'> : C;
 
@@ -7903,7 +7969,7 @@ const _bothNamesAreCommandKinds: NamesASecondDocument extends CommandKind ? true
  * entirely; and a `switch` with a `default` stops being exhaustive, so a new
  * kind falls through it silently.
  */
-export function targetVersionOf(command: Command): DocVersion | undefined {
+export function targetVersionOf(command: Command | RenderableCommand): DocVersion | undefined {
   if (command.kind === 'removeAnnotation') return command.version;
   if (command.kind === 'placeAnnotation') return command.version;
   if (command.kind === 'reshapeAnnotation') return command.version;
@@ -7939,7 +8005,7 @@ export function targetVersionOf(command: Command): DocVersion | undefined {
  * copy's to apply there. Keyed on {@link targetVersionOf}'s kinds, never on a field spelt `version`, for that function's
  * reason; a kind that names no version comes back unchanged.
  */
-export function withTargetVersion<C extends Command>(command: C, version: DocVersion): C {
+export function withTargetVersion<C extends Command | RenderableCommand>(command: C, version: DocVersion): C {
   return targetVersionOf(command) === undefined ? command : { ...command, version };
 }
 

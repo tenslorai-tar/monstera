@@ -717,6 +717,7 @@
 .m-dialog-row__note {
   color: var(--muted);
   font-size: var(--font-chrome-12);
+  overflow-wrap: anywhere; /* a note may be a file's name, which can be one long word */
 }
 
 .m-dialog-row__control {

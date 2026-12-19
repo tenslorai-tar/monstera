@@ -12,6 +12,7 @@ import {
 } from './documentCommands.js';
 import { editRefusalOf } from './editRefusals.js';
 import { outOfMemoryOf } from './outOfMemory.js';
+import type { MintCommand } from './watermarkPicture.js';
 
 /**
  * The first IPC handler, and the first code in this repository that answers
@@ -52,9 +53,12 @@ import { outOfMemoryOf } from './outOfMemory.js';
  */
 export function executeCommandHandler(
   commands: DocumentCommands,
+  /** Puts a picked picture's bytes where the renderer sent its handle (ADR-0300); every other command passes through. */
+  mint: MintCommand,
 ): ContractHandlers['document.execute'] {
-  return async ({ docId, command, breakSignatures, joinsStep }) => {
+  return async ({ docId, command: sent, breakSignatures, joinsStep }) => {
     try {
+      const command = await mint(sent);
       // TWO SCALARS CROSS, and `Executed` still does not. An entry holds an
       // inverse or a checkpoint — a whole byte image — so what the bus produced
       // never leaves main. The version says the renderer's view is stale and the

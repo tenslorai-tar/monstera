@@ -146,7 +146,17 @@ import {
   invertHeaderFooterPages,
 } from './pageStamp.js';
 import { applyRemovePageMarks, captureRemovePageMarks, invertRemovePageMarks } from './pageMarks.js';
-import { applyWatermarkPages, captureWatermarkPages, invertWatermarkPages } from './pageWatermark.js';
+import {
+  applyRestyleWatermarkPicture,
+  applyWatermarkPages,
+  applyWatermarkPicture,
+  captureRestyleWatermarkPicture,
+  captureWatermarkPages,
+  captureWatermarkPicture,
+  invertRestyleWatermarkPicture,
+  invertWatermarkPages,
+  invertWatermarkPicture,
+} from './pageWatermark.js';
 import { applyEnhancePages, captureEnhancePages, invertEnhancePages } from './pageEnhance.js';
 import { applyStraightenScans, captureStraightenScans, invertStraightenScans } from './pageScan.js';
 import { applyResizePages, captureResizePages, invertResizePages } from './pageResize.js';
@@ -270,6 +280,19 @@ export const mupdfSpecs = {
     apply: applyWatermarkPages,
     capture: captureWatermarkPages,
     invert: invertWatermarkPages,
+  },
+  // A PICTURE AS THE WATERMARK (ADR-0300), its asset the transport's to act on as `placeImage`'s is, and its look alone.
+  watermarkPicture: {
+    ...declaredCommands.watermarkPicture,
+    apply: applyWatermarkPicture,
+    capture: captureWatermarkPicture,
+    invert: invertWatermarkPicture,
+  },
+  restyleWatermarkPicture: {
+    ...declaredCommands.restyleWatermarkPicture,
+    apply: applyRestyleWatermarkPicture,
+    capture: captureRestyleWatermarkPicture,
+    invert: invertRestyleWatermarkPicture,
   },
   headerFooterPages: {
     ...declaredCommands.headerFooterPages,

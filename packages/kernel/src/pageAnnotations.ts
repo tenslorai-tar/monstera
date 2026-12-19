@@ -39,10 +39,8 @@ import {
   toViewport,
   viewportPoint,
 } from '@monstera/shared';
-import { zlibSync } from 'fflate';
 
 import type {
-  Image,
   PDFAnnotation,
   PDFAnnotationLineEndingStyle,
   PDFAnnotationType,
@@ -51,6 +49,7 @@ import type {
   PDFPage,
 } from './mupdfRaw.js';
 
+import { addedCompressed } from './addedPicture.js';
 import { BoundedList } from './boundedList.js';
 import type { CaptureResult } from './commandLog.js';
 import { contentNumber } from './contentNumber.js';
@@ -2703,28 +2702,6 @@ const ENGRAVED_ON_SAVE: readonly { readonly subtype: string; readonly name: stri
   { subtype: 'Stamp', name: SIGNATURE_STAMP_NAME, kind: 'a plain signature, typed, drawn or a picture (ADR-0133)' },
   { subtype: 'Stamp', name: PICTURE_STAMP_NAME, kind: 'a picture from Place image, and a barcode, placed as one' },
 ];
-
-/**
- * A picture this build places, added to the document and written COMPRESSED, with its soft mask (ADR-0287 Decision 7).
- *
- * **MuPDF writes a picture it decoded as raw samples**: a PNG has no filter a PDF can carry, so `addImage` stores the
- * pixels unfiltered, and the alpha as an unfiltered `/SMask` beside them, with an empty `/DecodeParms`. Measured
- * 2026-11-06: a 400 × 300 PNG with alpha saved 360,000 bytes of RGB and 120,000 of mask. Each stream with no `/Filter`
- * is deflated here and marked `/FlateDecode`; one that already has a filter (a JPEG's `/DCTDecode`) is left as it is.
- * The samples are the same, so the pixel size and the look do not change. Only the picture this command adds is
- * touched: a picture already in the document never passes through here, and MuPDF hands back the same object for the
- * same bytes, which this then finds already filtered.
- */
-function addedCompressed(document: PDFDocument, image: Image): PDFObject {
-  const added = document.addImage(image);
-  for (const stream of [added, added.get('SMask')]) {
-    if (!stream.isIndirect() || !stream.isStream() || !stream.get('Filter').isNull()) continue;
-    stream.writeRawStream(zlibSync(stream.readRawStream().asUint8Array(), { level: 6 }));
-    stream.put('Filter', document.newName('FlateDecode'));
-    stream.delete('DecodeParms');
-  }
-  return added;
-}
 
 /**
  * Whether a saved file draws this annotation as part of the page (ADR-0287): Monstera's own, and one of

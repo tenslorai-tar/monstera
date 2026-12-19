@@ -1940,6 +1940,15 @@ export function createBrowserShim(options: BrowserShimOptions = {}): BrowserShim
         }),
       );
     },
+    // THE SAME PICKED FILE, answered as main answers it for a watermark: a handle and a name, and no picture (ADR-0300).
+    'watermark.pickPicture': () => {
+      const picked = options.library?.pick ?? null;
+      if (picked === null) return Promise.resolve(ok({ kind: 'cancelled' as const }));
+      libraryMinted += 1;
+      return Promise.resolve(
+        ok({ kind: 'picked' as const, handle: asFileHandle(`watermark-picture-${String(libraryMinted)}`), name: picked.name }),
+      );
+    },
     'library.keepSignature': ({ mark }) => {
       libraryMinted += 1;
       const entry: LibraryEntry = {

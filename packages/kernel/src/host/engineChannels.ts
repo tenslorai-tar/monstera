@@ -93,6 +93,8 @@ import {
   setLayerVisibilitySchema,
   swapPagesSchema,
   watermarkPagesSchema,
+  watermarkPictureSchema,
+  restyleWatermarkPictureSchema,
   headerFooterPagesSchema,
   batesNumberPagesSchema,
   removePageMarksSchema,
@@ -1195,6 +1197,9 @@ const mupdfCommandSchema = z.discriminatedUnion('kind', [
   deskewPagesSchema,
   // THE PAGE STAMPS, the MuPDF writer's since ADR-0235.
   watermarkPagesSchema,
+  // A PICTURE (ADR-0300), the fifth asset-bearing kind, `.omit` for `placeImage`'s reason; and its look alone.
+  watermarkPictureSchema.omit({ bytes: true }),
+  restyleWatermarkPictureSchema,
   headerFooterPagesSchema,
   batesNumberPagesSchema,
   // ITS REMOVAL, the same writer's (ADR-0246).
@@ -2269,7 +2274,9 @@ export const engineChannels = {
     //
     // PLUS ONE APPLY REFUSAL a person is told about, on the apply alone: a drawn object not where its listing put it, or
     // an arrange its new place would crop (ADR-0264 Decision 4), with the step that refused it.
-    wire: { ...liveSessionWire, applyFailures: ['edit-refused'] as const },
+    //
+    // AND A PICTURE THE DECODER WOULD NOT READ, chosen as a watermark (ADR-0300): the person picks another.
+    wire: { ...liveSessionWire, applyFailures: ['edit-refused', ...PICTURE_REFUSALS] as const },
     // IN THE FRAME: every MuPDF kind fits one at its worst, the largest `addAnnotation` at 247,050 bytes (ADR-0138).
     commandRoute: 'frame',
   }),

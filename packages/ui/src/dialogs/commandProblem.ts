@@ -63,6 +63,8 @@ export const COMMAND_PROBLEM_DIALOG = declareDialog({
     // A PROTECTED DOCUMENT OPENED WITH ITS OWNER PASSWORD ALONE (ADR-0220): a change cannot be written protected as it was
     // without the password people open it with. Nothing was changed; the sentence says what to do.
     z.object({ code: z.literal('protection-not-reproducible') }).strict(),
+    // A PICTURE CHOSEN FOR A WATERMARK THAT COULD NOT BE READ when it was added (ADR-0300): nothing was changed.
+    z.object({ code: z.literal('picture-unreadable') }).strict(),
     z.object({ code: z.literal('stale-target') }).strict(),
     z.object({ code: z.literal('engine-unavailable') }).strict(),
     // A PAGE THE EDITING ENGINE REFUSED TO READ: the page's own failure, said by Edit text on the page and here for a

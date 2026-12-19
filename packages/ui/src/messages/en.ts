@@ -305,6 +305,17 @@ export const WATERMARK_PAGES_NO_TEXT = messageKey('dialog.watermark-pages.no-tex
 export const WATERMARK_PAGES_NOT_A_NUMBER = messageKey('dialog.watermark-pages.not-a-number');
 export const WATERMARK_PAGES_OPACITY_RANGE = messageKey('dialog.watermark-pages.opacity-range');
 export const WATERMARK_PAGES_SIZE_RANGE = messageKey('dialog.watermark-pages.size-range');
+export const WATERMARK_WITH = messageKey('dialog.watermark-pages.with');
+export const WATERMARK_PICTURE = messageKey('dialog.watermark-pages.picture');
+export const WATERMARK_PICTURE_CHOOSE = messageKey('dialog.watermark-pages.picture-choose');
+export const WATERMARK_PICTURE_CHOOSE_ANOTHER = messageKey('dialog.watermark-pages.picture-choose-another');
+export const WATERMARK_PICTURE_NOTE = messageKey('dialog.watermark-pages.picture-note');
+export const WATERMARK_PICTURE_CHOSEN = messageKey('dialog.watermark-pages.picture-chosen');
+export const WATERMARK_PICTURE_KEPT = messageKey('dialog.watermark-pages.picture-kept');
+export const WATERMARK_PICTURE_MISSING = messageKey('dialog.watermark-pages.picture-missing');
+export const WATERMARK_PICTURE_SIZE = messageKey('dialog.watermark-pages.picture-size');
+export const WATERMARK_PICTURE_SIZE_RANGE = messageKey('dialog.watermark-pages.picture-size-range');
+export const PROBLEM_PICTURE_UNREADABLE = messageKey('dialog.command-problem.picture-unreadable');
 export const WATERMARK_PAGES_COMMAND_TITLE = messageKey('command.watermark-pages.title');
 export const HEADER_FOOTER_TITLE = messageKey('dialog.header-footer.title');
 export const HEADER_FOOTER_HEADER = messageKey('dialog.header-footer.header');
@@ -7647,6 +7658,19 @@ export const EN: Readonly<Record<MessageKey, string>> = {
     'Opacity, angle and size are numbers. Leave one empty to use its default.',
   [WATERMARK_PAGES_OPACITY_RANGE]: 'Opacity runs from 0 to 100 per cent.',
   [WATERMARK_PAGES_SIZE_RANGE]: 'Size is in points, above 0 and no more than 1000.',
+  [WATERMARK_WITH]: 'Watermark with',
+  [WATERMARK_PICTURE]: 'Picture',
+  [WATERMARK_PICTURE_CHOOSE]: 'Choose a picture…',
+  [WATERMARK_PICTURE_CHOOSE_ANOTHER]: 'Choose another…',
+  [WATERMARK_PICTURE_NOTE]: 'A PNG or JPEG file.',
+  // THE FILE'S OWN NAME, as the person knows it.
+  [WATERMARK_PICTURE_CHOSEN]: '{name}',
+  [WATERMARK_PICTURE_KEPT]: 'The picture already on the pages.',
+  [WATERMARK_PICTURE_MISSING]: 'Choose the picture to use as the watermark.',
+  [WATERMARK_PICTURE_SIZE]: 'Size (% of the page)',
+  [WATERMARK_PICTURE_SIZE_RANGE]: 'Size is a percentage of the page, above 0 and no more than 400.',
+  [PROBLEM_PICTURE_UNREADABLE]:
+    'The picture could not be read, so nothing was changed. It may have been moved or deleted, or it may be damaged. Choose it again, or choose another picture.',
   [WATERMARK_PAGES_COMMAND_TITLE]: 'Watermark…',
   [HEADER_FOOTER_TITLE]: 'Headers and footers',
   [HEADER_FOOTER_HEADER]: 'Header',

@@ -121,6 +121,7 @@ import { CloudOutcomeRefused, type CloudStorage } from './cloudSession.js';
 import { type KnownRoot, displayLocationOf } from './displayLocation.js';
 import type { RecentPictures } from './recentPictures.js';
 import type { HeldPicture } from './heldPicture.js';
+import { type MintCommand, createCommandMint, pickWatermarkPictureHandler } from './watermarkPicture.js';
 import type { PersonalLibrary } from './personalLibrary.js';
 import { type SignaturePictureSource, pickSignaturePicture } from './signaturePicture.js';
 import type { ReviewPrompt } from './engagement.js';
@@ -485,6 +486,8 @@ export function createContractHandlers(deps: {
   // THE HANDLE EVERY WRITE ANSWERS for what it wrote (`WRITTEN`), from the registry that mints every other: a path
   // this process wrote becomes a capability the renderer may name and cannot read.
   const mintWritten: MintWritten = (destination) => deps.capabilities.mint(destination);
+  // ONE FOR BOTH ROUTES A COMMAND TAKES, the document's own and the copy's (ADR-0300 Decision 4).
+  const mint = createCommandMint(deps.capabilities, deps.library.read);
   // EVERY CONVERSION'S NAME IS FINISHED HERE, once its answer is ready however it ended (ADR-0234).
   const finishing = finishingWork(deps.commands);
   /**
@@ -567,7 +570,7 @@ export function createContractHandlers(deps: {
     'document.openRecent': openRecentHandler(deps),
     'document.close': closeHandler({ documents: deps.documents, recent: deps.recent, chatHistory: deps.chatHistory }),
     'document.unsaved': unsavedHandler(deps.documents),
-    'document.execute': executeCommandHandler(deps.commands),
+    'document.execute': executeCommandHandler(deps.commands, mint),
     'document.undo': undoHandler(deps.commands),
     'document.redo': redoHandler(deps.commands),
     'document.save': saveHandler(deps.commands, deps.chatHistory),
@@ -609,7 +612,7 @@ export function createContractHandlers(deps: {
     'document.optimizeMeasure': optimizeMeasureHandler(deps.commands),
     'document.optimize': optimizeHandler(deps.commands, mintWritten),
     'document.saveCopy': saveCopyHandler(deps.commands, mintWritten),
-    'document.editCopy': editCopyHandler(deps),
+    'document.editCopy': editCopyHandler(deps, mint),
     'document.workOnCopy': workOnCopyHandler(deps),
     // THE VERSIONS A SAVE REPLACED (ADR-0198): listed by opaque id, restored as a copy, and the old `.bak` files beside a
     // file moved into that folder without a question; Clear is Settings › Privacy's.
@@ -656,6 +659,7 @@ export function createContractHandlers(deps: {
     },
     'library.addPicture': addLibraryPictureHandler(deps.library),
     'signature.pickPicture': pickSignaturePictureHandler(deps.library, deps.capabilities),
+    'watermark.pickPicture': pickWatermarkPictureHandler(deps.library, deps.capabilities),
     'library.keepSignature': ({ mark }) => Promise.resolve(ok(deps.library.store.keepSignature(mark))),
     'library.remove': ({ id }) => Promise.resolve(ok({ removed: deps.library.store.remove(id) })),
     'document.placeBarcode': placeBarcodeHandler(deps.commands),
@@ -2975,6 +2979,7 @@ function restoreBackupHandler(
 
 function editCopyHandler(
   deps: OpenPathParts & { readonly commands: DocumentCommands },
+  mint: MintCommand,
 ): ContractHandlers['document.editCopy'] {
   return async ({ docId, command }): Promise<Awaited<ReturnType<ContractHandlers['document.editCopy']>>> => {
     let copied;
@@ -3010,7 +3015,7 @@ function editCopyHandler(
     // THE COPY'S SESSIONS FIRST, as a merge waits for a source it just opened: the edit runs in them.
     await sessions;
     try {
-      const applied = await deps.commands.execute(opened.docId, withTargetVersion(command, opened.version), {
+      const applied = await deps.commands.execute(opened.docId, withTargetVersion(await mint(command), opened.version), {
         breakSignatures: true,
       });
       // THE FILE HOLDS THE VERSION THE COPY OPENED AT; the edit's version is the copy's now, unsaved.

@@ -1,7 +1,12 @@
+import type { CommandOfKind } from '@monstera/contract';
+
+import { addedCompressed } from './addedPicture.js';
 import type { Apply, Capture, Invert } from './engineSeam.js';
-import { withDocument } from './mupdfWriter.js';
+import { ImageDecodeRefused } from './imageDimensions.js';
+import type { PDFDocument, PDFObject } from './mupdfRaw.js';
+import { decodedImage, withDocument } from './mupdfWriter.js';
 import { refuseWhereNothingShows } from './pageBoxes.js';
-import { recordedSettings, removeMarks } from './pageMarks.js';
+import { recordedSettings, removeMarks, watermarkPictureOf } from './pageMarks.js';
 import { pageInDocument, pagesOf } from './pageScope.js';
 import { PageStamps } from './pageStampDraw.js';
 
@@ -121,3 +126,83 @@ export const applyWatermarkPages: Apply<'mupdf', 'watermarkPages'> = (session, c
     }
     stamps.finish();
   });
+
+/** Capture and invert of both picture commands: {@link captureWatermarkPages}' and {@link invertWatermarkPages}', for their reasons. */
+const DRAWN_ON = {
+  captured: false,
+  reason: 'a page a picture was drawn on is restored from a checkpoint, as one words were drawn on is',
+} as const;
+export const captureWatermarkPicture: Capture<'mupdf', 'watermarkPicture'> = () => Promise.resolve(DRAWN_ON);
+export const captureRestyleWatermarkPicture: Capture<'mupdf', 'restyleWatermarkPicture'> = () => Promise.resolve(DRAWN_ON);
+export const invertWatermarkPicture: Invert<'mupdf', 'watermarkPicture'> = () => {
+  throw new Error('watermarkPicture has no inverse and this is unreachable: undo restores the checkpoint the bus took.');
+};
+export const invertRestyleWatermarkPicture: Invert<'mupdf', 'restyleWatermarkPicture'> = () => {
+  throw new Error('restyleWatermarkPicture has no inverse and this is unreachable: undo restores the checkpoint the bus took.');
+};
+
+/**
+ * Draws a picked picture as the watermark (ADR-0300).
+ *
+ * The picture is decoded and added BEFORE a page is written or an earlier watermark removed, so a file the decoder
+ * refuses leaves the document as it was; and once, outside the page loop, so every page names the one copy.
+ */
+export const applyWatermarkPicture: Apply<'mupdf', 'watermarkPicture'> = (session, command) =>
+  withDocument(session, (document) => {
+    drawPictureWatermark(document, command, command.replace === true, () => {
+      try {
+        return addedCompressed(document, decodedImage(command.bytes));
+      } catch (error) {
+        throw new ImageDecodeRefused('the engine could not decode the picture chosen as a watermark', error);
+      }
+    });
+  });
+
+/**
+ * Draws the picture already there with another look (ADR-0300 Decision 5). The picture is read from what a page draws,
+ * before that drawing is taken off.
+ */
+export const applyRestyleWatermarkPicture: Apply<'mupdf', 'restyleWatermarkPicture'> = (session, command) =>
+  withDocument(session, (document) => {
+    drawPictureWatermark(document, command, true, () => {
+      const picture = watermarkPictureOf(document);
+      if (picture === undefined) throw new Error('a picture watermark was asked to change its look, and the document has none');
+      return picture;
+    });
+  });
+
+/**
+ * A picture centred on each named page as the reader sees it, at its own proportions, `scale` of the largest it can be
+ * inside that page unturned (ADR-0300 Decision 3). Every page is checked and the picture found before anything changes.
+ */
+function drawPictureWatermark(
+  document: PDFDocument,
+  command: CommandOfKind<'watermarkPicture' | 'restyleWatermarkPicture'>,
+  replace: boolean,
+  pictureOf: () => PDFObject,
+): void {
+  const total = document.countPages();
+  const targets = pagesOf(command.pages, total);
+  for (const page of targets) pageInDocument(page, total);
+  const stamps = new PageStamps(document, undefined, { kind: 'watermark', settings: recordedSettings(command) });
+  refuseWhereNothingShows(
+    targets.filter((index) => stamps.frame(index) === undefined),
+    targets,
+  );
+  const picture = pictureOf();
+  const [width, height] = [picture.get('Width').asNumber(), picture.get('Height').asNumber()];
+  if (replace) removeMarks(document, 'watermark');
+  for (const index of targets) {
+    const frame = stamps.frame(index);
+    if (frame === undefined) continue;
+    const fit = Math.min(frame.viewport.width / width, frame.viewport.height / height) * command.scale;
+    stamps.drawPicture(index, picture, {
+      wide: width * fit,
+      tall: height * fit,
+      turn: command.rotationDegrees,
+      opacity: command.opacity,
+      artifact: 'Watermark',
+    });
+  }
+  stamps.finish();
+}

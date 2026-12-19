@@ -758,6 +758,11 @@ export {
   setPageTransitionSchema,
   swapPagesSchema,
   watermarkPagesSchema,
+  // A PICTURE AS THE WATERMARK (ADR-0300): the command, its look alone, and the form a renderer sends.
+  MAX_WATERMARK_SCALE,
+  watermarkPictureSchema,
+  restyleWatermarkPictureSchema,
+  type WatermarkPictureRequest,
   removePageMarksSchema,
   pageMarkKindSchema,
   type PageMarkKind,

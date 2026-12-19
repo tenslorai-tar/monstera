@@ -47,6 +47,7 @@ import {
   PROBLEM_SERVICE_UNAUTHORISED,
   PROBLEM_SERVICE_UNAVAILABLE,
   PROBLEM_BUSY,
+  PROBLEM_PICTURE_UNREADABLE,
   PROBLEM_PROTECTION_NOT_REPRODUCIBLE,
   PROBLEM_COMMAND_LABEL,
   PROBLEM_COMMAND_LOOPED,
@@ -76,6 +77,7 @@ export type CommandProblem =
   | { readonly code: 'document-poisoned' }
   | { readonly code: 'command-looped'; readonly detail: FailureDetails['command-looped'] }
   | { readonly code: 'protection-not-reproducible' }
+  | { readonly code: 'picture-unreadable' }
   | { readonly code: 'stale-target' }
   | { readonly code: 'engine-unavailable' }
   | { readonly code: 'page-unreadable' }
@@ -212,6 +214,7 @@ const CODE_MESSAGE: Readonly<Record<Exclude<CommandProblem['code'], 'edit-refuse
   'document-poisoned': PROBLEM_POISONED,
   'command-looped': PROBLEM_COMMAND_LOOPED,
   'protection-not-reproducible': PROBLEM_PROTECTION_NOT_REPRODUCIBLE,
+  'picture-unreadable': PROBLEM_PICTURE_UNREADABLE,
   'stale-target': PROBLEM_STALE_TARGET,
   'engine-unavailable': PROBLEM_ENGINE_UNAVAILABLE,
   'page-unreadable': TEXT_EDIT_UNREADABLE,

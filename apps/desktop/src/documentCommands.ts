@@ -6,6 +6,7 @@ import {
   type LibraryEntry,
   MAX_ANNOTATION_DATA_BYTES,
   type Command,
+  type RenderableCommand,
   type CommandKind,
   type CommandOfKind,
   targetVersionOf,
@@ -1549,17 +1550,23 @@ export type DocumentFlush = (
  * answer rather than picking an engine here.
  */
 /** The commands that place on every page they name, and leave one that displays nothing (ADR-0254). */
-const PLACES_ON_PAGES = new Set<Command['kind']>(['headerFooterPages', 'batesNumberPages', 'watermarkPages', 'setPageBackground']);
+const PLACING_KINDS = [
+  'headerFooterPages',
+  'batesNumberPages',
+  'watermarkPages',
+  'watermarkPicture',
+  'restyleWatermarkPicture',
+  'setPageBackground',
+] as const satisfies readonly Command['kind'][];
+const PLACES_ON_PAGES: ReadonlySet<Command['kind']> = new Set(PLACING_KINDS);
 
 /** Whether `command` is a signing that certifies (ADR-0291, question 3): read on the union, where `kind` narrows. */
 function certifies(command: Command): boolean {
   return command.kind === 'signDocument' && command.certify !== undefined;
 }
 
-/** Whether `command` is one of {@link PLACES_ON_PAGES}, narrowed to the four, whose `pages` say which pages it names. */
-function placesOnPages(
-  command: Command,
-): command is CommandOfKind<'headerFooterPages' | 'batesNumberPages' | 'watermarkPages' | 'setPageBackground'> {
+/** Whether `command` is one of {@link PLACES_ON_PAGES}, narrowed to them, whose `pages` say which pages it names. */
+function placesOnPages(command: Command): command is CommandOfKind<(typeof PLACING_KINDS)[number]> {
   return PLACES_ON_PAGES.has(command.kind);
 }
 
@@ -4851,7 +4858,8 @@ export class DocumentCommands {
 
   async copyForEditing(
     docId: DocId,
-    command: Command,
+    /** As the renderer sent it: only its kind and the version it names are read here. */
+    command: RenderableCommand,
   ): Promise<{ readonly outcome: DocumentCopyOutcome; readonly destination: string } | undefined> {
     return this.#writeCopy(
       docId,

@@ -39,6 +39,7 @@ import { zipSync } from 'fflate';
 
 import { ADDED_FIRST, EFFECTS, FIELD_TYPED, LINK_TYPED, TYPED_WORD, outputsOf, readPdf, respondedWhy, scannedPageDocument } from './everyToolEffects.mjs';
 import { WALK_WINDOW, appRootOption, launchApp, nothingInFlight, root, startWalk } from './liveWalk.mjs';
+import { RELEASE_ITEMS } from './releaseItems.mjs';
 import { editTextOpening } from './textWalkSteps.mjs';
 import { refuseStaleBuild } from '../lib/buildFreshness.mjs';
 import { cleanBuild } from '../release/walkRecord.mjs';
@@ -1522,6 +1523,9 @@ for (const command of commands) {
     return read;
   });
 }
+
+// THE OWNER'S LIST OF 2026-12-19, each feature driven end to end and read back from its saved files (`releaseItems.mjs`).
+for (const run of Object.values(RELEASE_ITEMS)) await run(walk);
 
 // THE UPDATE CHECK, LIVE SINCE 2026-11-17 (ADR-0110's note): each answer it can give is a START of its own, since it runs
 // once per start, so each is an application launched over a manifest this walk writes and read through the injected

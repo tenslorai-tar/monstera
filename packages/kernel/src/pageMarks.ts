@@ -4,7 +4,8 @@ import { MAX_STAMP_SETTINGS, pageSetOf } from '@monstera/contract/host';
 import type { Apply, Capture, Invert, MupdfSession } from './engineSeam.js';
 import type { PDFDocument, PDFObject } from './mupdfRaw.js';
 import { withDocument } from './mupdfWriter.js';
-import { STAMP_KIND_NAMES, STAMP_RECORD_KEY, type StampKind } from './pageStampDraw.js';
+import { resourceDictionaryOf } from './pageResources.js';
+import { STAMP_KIND_NAMES, STAMP_RECORD_KEY, type StampKind, picturesDrawnIn } from './pageStampDraw.js';
 
 /**
  * Finding and removing the page stamps (ADR-0246): the watermark, the headers and footers, and the Bates numbers.
@@ -79,7 +80,7 @@ export function markOf(stream: PDFObject): StreamMark {
       return { by: 'monstera', kind, settings: settings.isString() ? settings.asString() : null };
     }
   }
-  const text = new TextDecoder('latin1').decode(stream.readStream().asUint8Array());
+  const text = contentOfStream(stream);
   const kind = wholeArtifactKind(text);
   if (kind !== undefined) return { by: 'other', kind };
   if (/\/MonsteraStamp\w*\s+[\d.]+\s+Tf\b/u.test(text)) return { by: 'older' };
@@ -179,10 +180,14 @@ export function readPageMarksOf(session: MupdfSession): Promise<PageMarksRead> {
  * Takes every removable stream of `kind` off every page (ADR-0246 Decisions 4 and 5): Monstera's, and another tool's that
  * is one whole artifact. The page's own streams, the brackets around them, an older Monstera's stamps and every other
  * kind's stay in their order. Answers how many pages lost one.
+ *
+ * **And a picture a removed stream drew leaves its page's resources** (ADR-0300 Decision 6), so a file saved afterwards
+ * does not hold it: a face's name is harmless left behind, and a picture's is megabytes a person has just taken out.
  */
 export function removeMarks(document: PDFDocument, kind: StampKind): number {
   let changed = 0;
   const total = document.countPages();
+  const pictures: { readonly page: PDFObject; readonly name: string }[] = [];
   for (let index = 0; index < total; index += 1) {
     const page = document.findPage(index);
     const contents = page.get('Contents');
@@ -192,8 +197,10 @@ export function removeMarks(document: PDFDocument, kind: StampKind): number {
     for (let at = 0; at < contents.length; at += 1) {
       const stream = contents.get(at);
       const mark = markOf(stream);
-      if ((mark.by === 'monstera' || mark.by === 'other') && mark.kind === kind) removed = true;
-      else kept.push(stream);
+      if ((mark.by === 'monstera' || mark.by === 'other') && mark.kind === kind) {
+        removed = true;
+        for (const name of picturesDrawnIn(contentOfStream(stream))) pictures.push({ page, name });
+      } else kept.push(stream);
     }
     if (!removed) continue;
     const list = document.newArray();
@@ -201,7 +208,53 @@ export function removeMarks(document: PDFDocument, kind: StampKind): number {
     page.put('Contents', list);
     changed += 1;
   }
+  if (pictures.length > 0) forgetPictures(document, pictures);
   return changed;
+}
+
+/** A stream's content, decoded, one character per byte. */
+function contentOfStream(stream: PDFObject): string {
+  return new TextDecoder('latin1').decode(stream.readStream().asUint8Array());
+}
+
+/**
+ * Takes each named picture out of its page's resources, unless a stream still on a page draws one of that name.
+ *
+ * Asked of EVERY page, because a resource dictionary may be one several pages inherit, and a page of them whose stamp was
+ * folded into its own content by another program still draws the name. Asked only once something was removed that drew one.
+ */
+function forgetPictures(document: PDFDocument, pictures: readonly { readonly page: PDFObject; readonly name: string }[]): void {
+  const still = new Set<string>();
+  const total = document.countPages();
+  for (let index = 0; index < total; index += 1) {
+    for (const stream of streamsOf(document.findPage(index))) {
+      if (stream.isStream()) for (const name of picturesDrawnIn(contentOfStream(stream))) still.add(name);
+    }
+  }
+  for (const { page, name } of pictures) {
+    if (!still.has(name)) resourceDictionaryOf(document, page, 'XObject').delete(name);
+  }
+}
+
+/**
+ * The image a picture watermark of Monstera's draws, from the first page that carries one, or `undefined` where none
+ * does (ADR-0300 Decision 5): what a changed look is drawn with. Read from what the page DRAWS, never from a second
+ * reference, so a picture a redaction rewrote on that page is the rewritten one.
+ */
+export function watermarkPictureOf(document: PDFDocument): PDFObject | undefined {
+  const total = document.countPages();
+  for (let index = 0; index < total; index += 1) {
+    const page = document.findPage(index);
+    for (const stream of streamsOf(page)) {
+      const mark = markOf(stream);
+      if (mark.by !== 'monstera' || mark.kind !== 'watermark') continue;
+      for (const name of picturesDrawnIn(contentOfStream(stream))) {
+        const picture = resourceDictionaryOf(document, page, 'XObject').get(name);
+        if (picture.isIndirect() && picture.isStream()) return picture;
+      }
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -226,10 +279,16 @@ export const applyRemovePageMarks: Apply<'mupdf', 'removePageMarks'> = (session,
   });
 
 /**
- * A stamp command's record of its settings: the command less its kind, its pages and whether it replaced, as JSON. What
- * Edit fills its window with; the pages come from where the stamps are.
+ * A stamp command's record of its settings: the command less its kind, its pages, whether it replaced and a picture's
+ * bytes, as JSON. What Edit fills its window with; the pages come from where the stamps are, and the picture from what
+ * they draw.
  */
-export function recordedSettings(command: { readonly kind: string; readonly pages: unknown; readonly replace?: true | undefined }): string {
-  const { kind: _kind, pages: _pages, replace: _replace, ...settings } = command;
+export function recordedSettings(command: {
+  readonly kind: string;
+  readonly pages: unknown;
+  readonly replace?: true | undefined;
+  readonly bytes?: Uint8Array;
+}): string {
+  const { kind: _kind, pages: _pages, replace: _replace, bytes: _bytes, ...settings } = command;
   return JSON.stringify(settings);
 }

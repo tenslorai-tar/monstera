@@ -147,6 +147,7 @@ const WORK = 'work-under-test';
 const CHECKPOINTS = join(tmpdir(), `monstera-commands-checkpoints-${String(process.pid)}`);
 
 import { executeCommandHandler } from './commandHandlers.js';
+import { createCommandMint } from './watermarkPicture.js';
 import { createAssistant } from './assistant.js';
 import { noDocumentHistory } from './documentHistory.js';
 import { unconfiguredCloud } from './cloudSession.js';
@@ -1536,7 +1537,7 @@ describe('the handler answers ADR-0009 §9 rather than assuming wrapHandler did'
     return wrapHandler(
       channels,
       'document.execute',
-      executeCommandHandler(commands),
+      executeCommandHandler(commands, createCommandMint(new CapabilityRegistry(), () => Promise.resolve({ kind: 'unreadable' }))),
       new IncidentLog(sink),
     );
   }

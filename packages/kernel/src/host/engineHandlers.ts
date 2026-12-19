@@ -79,7 +79,7 @@ import {
   joinPlaceholderAsset,
   taggedPrior,
 } from './engineChannels.js';
-import { pdfLibRefusalCodeOf, placeholderRefusalCodeOf, protectionRefusalCodeOf } from './hostRefusals.js';
+import { pdfLibRefusalCodeOf, pictureRefusalCodeOf, placeholderRefusalCodeOf, protectionRefusalCodeOf } from './hostRefusals.js';
 import { fittedList } from './answerFit.js';
 import { boundPageText } from './pageTextBound.js';
 import { type CopyEngine, openCopy } from '../openCopy.js';
@@ -1567,11 +1567,13 @@ export function createEngineHandlers({
       try {
         drawn = await execution.apply({ session: held.session, command: whole, sources: from, reads: undefined });
       } catch (error) {
-        // THE ONE REFUSAL OF THIS CHANNEL a person is told about (ADR-0264 Decision 4), with its step; anything else is
-        // `internal`, as it always was.
+        // THE TWO REFUSALS OF THIS CHANNEL a person is told about: an object edit's (ADR-0264 Decision 4), with its step,
+        // and a picture's (ADR-0300). Anything else is `internal`, as it always was.
         if (error instanceof EditRefusedError) {
           return { ok: false, error: { code: 'edit-refused', detail: { step: error.step, engineError: error.engineError } } } as const;
         }
+        const picture = pictureRefusalCodeOf(error);
+        if (picture !== undefined) return { ok: false, error: { code: picture } } as const;
         throw error;
       }
       // NO KIND THIS CHANNEL CARRIES SETS TEXT (`Apply`: only an apply handed a pre-read answers boxes, and every such

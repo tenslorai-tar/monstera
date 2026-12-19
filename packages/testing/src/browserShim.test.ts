@@ -345,6 +345,7 @@ describe('browser shim', () => {
       'settings.saveSecret',
       'signature.pickPicture',
       'spelling.dictionary',
+      'watermark.pickPicture',
       'window.close',
       'window.closeListening',
       'window.copyText',

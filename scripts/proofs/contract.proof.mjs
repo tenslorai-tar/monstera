@@ -125,7 +125,7 @@ const DELETE_SPEC = `  deletePages: {
 
 /**
  * Filler, kept separate for {@link MOVE_SPEC}'s reason. A MuPDF writer since ADR-0235; the byte-image fixture is
- * {@link BACKGROUND_SPEC}'s.
+ * {@link BACKGROUND_SPEC}'s. The watermark's three kinds together, words and the two for a picture (ADR-0300).
  */
 const WATERMARK_SPEC = `  watermarkPages: {
     kind: 'watermarkPages',
@@ -133,6 +133,32 @@ const WATERMARK_SPEC = `  watermarkPages: {
     apply: applyWatermarkPages,
     capture: captureWatermarkPages,
     invert: invertWatermarkPages,
+    invertible: false,
+    undo: 'checkpoint',
+    reproducible: true,
+    replay: 'reapply-intent',
+    sources: 'none',
+    reads: 'none',
+  },
+  watermarkPicture: {
+    kind: 'watermarkPicture',
+    writer: 'mupdf',
+    apply: applyWatermarkPicture,
+    capture: captureWatermarkPicture,
+    invert: invertWatermarkPicture,
+    invertible: false,
+    undo: 'checkpoint',
+    reproducible: true,
+    replay: 'reapply-intent',
+    sources: 'none',
+    reads: 'none',
+  },
+  restyleWatermarkPicture: {
+    kind: 'restyleWatermarkPicture',
+    writer: 'mupdf',
+    apply: applyRestyleWatermarkPicture,
+    capture: captureRestyleWatermarkPicture,
+    invert: invertRestyleWatermarkPicture,
     invertible: false,
     undo: 'checkpoint',
     reproducible: true,
@@ -1359,6 +1385,12 @@ const SPEC_IMPORTS = `import {
   applyWatermarkPages,
   captureWatermarkPages,
   invertWatermarkPages,
+  applyWatermarkPicture,
+  captureWatermarkPicture,
+  invertWatermarkPicture,
+  applyRestyleWatermarkPicture,
+  captureRestyleWatermarkPicture,
+  invertRestyleWatermarkPicture,
   applyHeaderFooterPages,
   captureHeaderFooterPages,
   invertHeaderFooterPages,
@@ -1545,6 +1577,7 @@ export const handlers: ContractHandlers = {
   'library.addPicture': () => Promise.resolve(ok({ kind: 'cancelled' as const })),
   'library.keepSignature': () => Promise.resolve(ok({ kind: 'full' as const, limit: 16 })),
   'signature.pickPicture': () => Promise.resolve(ok({ kind: 'cancelled' as const })),
+  'watermark.pickPicture': () => Promise.resolve(ok({ kind: 'cancelled' as const })),
   'document.pageWordBoxes': () => Promise.resolve(ok({ version: asDocVersion(1), lines: [], truncated: false })),
   'library.remove': () => Promise.resolve(ok({ removed: false })),
   'document.placeBarcode': () => Promise.resolve(ok({ kind: 'refused' as const })),
@@ -1803,6 +1836,7 @@ export const handlers: ContractHandlers = {
   'library.addPicture': () => Promise.resolve(ok({ kind: 'cancelled' as const })),
   'library.keepSignature': () => Promise.resolve(ok({ kind: 'full' as const, limit: 16 })),
   'signature.pickPicture': () => Promise.resolve(ok({ kind: 'cancelled' as const })),
+  'watermark.pickPicture': () => Promise.resolve(ok({ kind: 'cancelled' as const })),
   'document.pageWordBoxes': () => Promise.resolve(ok({ version: asDocVersion(1), lines: [], truncated: false })),
   'library.remove': () => Promise.resolve(ok({ removed: false })),
   'document.placeBarcode': () => Promise.resolve(ok({ kind: 'refused' as const })),
@@ -2152,6 +2186,7 @@ export const shim: ContractClient = {
   'library.addPicture': () => Promise.resolve(ok({ kind: 'cancelled' as const })),
   'library.keepSignature': () => Promise.resolve(ok({ kind: 'full' as const, limit: 16 })),
   'signature.pickPicture': () => Promise.resolve(ok({ kind: 'cancelled' as const })),
+  'watermark.pickPicture': () => Promise.resolve(ok({ kind: 'cancelled' as const })),
   'document.pageWordBoxes': () => Promise.resolve(ok({ version: asDocVersion(1), lines: [], truncated: false })),
   'library.remove': () => Promise.resolve(ok({ removed: false })),
   'document.placeBarcode': () => Promise.resolve(ok({ kind: 'refused' as const })),
@@ -4189,8 +4224,9 @@ export const partial: CommandOfKind<'rotatePages'> = { kind: 'rotatePages', page
     // 60 since `showHideFields` (2026-10-22, ADR-0259): three spelt, 56 counted, one.
     // 61 since `editDrawnObject` (2026-10-23, ADR-0264): three spelt, 57 counted, one.
     // 62 since `setDocumentInformation` (2026-11-01, ADR-0283): three spelt, 58 counted, one.
+    // 64 since `watermarkPicture` and `restyleWatermarkPicture` (2026-12-19, ADR-0300): three spelt, 60 counted, one.
     because:
-      /^Type '\{…\}' is not assignable to type '\{…\}(?: \| \{…\}){2} \| \.\.\. 58 more \.\.\. \| \{…\}'/u,
+      /^Type '\{…\}' is not assignable to type '\{…\}(?: \| \{…\}){2} \| \.\.\. 60 more \.\.\. \| \{…\}'/u,
     // Nothing to exclude: the harness elides every quoted type, so no second
     // property name is in reach of this reason.
     notBecause: null,
