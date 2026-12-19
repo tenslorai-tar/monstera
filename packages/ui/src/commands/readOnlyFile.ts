@@ -38,11 +38,10 @@ export async function sayWhenUnwritable(
   docId: DocId,
 ): Promise<void> {
   const answer = await deps.client['document.fileAccess']({ docId });
-  if (!answer.ok) {
-    // CLOSED BEFORE THE ANSWER CAME, which says nothing about its file and needs no sentence.
-    if (answer.error.code !== 'document-not-open') reportProblem(deps, answer.error);
-    return;
-  }
+  // NO ANSWER IS NO SENTENCE, whichever way it failed: a document closed first says nothing about its file, and a read of
+  // Monstera's that went wrong is recorded by main and asked again by the next save, which tries the file itself. A window
+  // over a document that has just opened well would blame it for a question the person never asked.
+  if (!answer.ok) return;
   const { access } = answer.value;
   // `writable` needs no sentence, and `absent` is the next save's to say, which names it.
   if (access !== 'read-only' && access !== 'held') return;

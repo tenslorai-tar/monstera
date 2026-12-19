@@ -1,4 +1,5 @@
 import { MAX_FONT_FAMILIES, MAX_FONT_FAMILY_NAME } from '@monstera/contract/host';
+import { SUBSET_TAG, isRecognitionFont } from '@monstera/shared';
 
 import { BoundedList } from './boundedList.js';
 import type { MupdfSession } from './engineSeam.js';
@@ -37,9 +38,6 @@ export interface ListedDocumentFonts {
   readonly truncated: boolean;
 }
 
-/** A subset's tag, six capitals and a plus (PDF 32000-1, 9.6.4). */
-const SUBSET_TAG = /^[A-Z]{6}\+/u;
-
 function resolved(object: PDFObject): PDFObject {
   return object.isNull() ? object : object.resolve();
 }
@@ -63,7 +61,8 @@ function fontsOf(document: PDFDocument, bound: number): ListedDocumentFonts {
     if (!base.isName()) return;
     const name = base.asName().slice(0, MAX_FONT_FAMILY_NAME);
     // ROOM IS ASKED ONLY FOR A NAME NOT YET LISTED, so a document naming exactly the bound's fonts is not called cut short.
-    if (name === '' || named.has(name) || !fonts.room()) return;
+    // NOT A RECOGNITION LAYER'S FONT, which holds no letters: no font a person could choose, or should be told of.
+    if (name === '' || isRecognitionFont(name) || named.has(name) || !fonts.room()) return;
     named.add(name);
     fonts.add({ name, partial: SUBSET_TAG.test(name) });
   };

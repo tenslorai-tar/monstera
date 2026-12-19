@@ -645,9 +645,9 @@ function placesAtAll(place: EditedBlock['place']): boolean {
 /** The seed a box of added text starts from, which its words replace: the PDFium writer's own one character. */
 const SEED_TEXT = '.';
 
-/** How far above and below its baseline a line of added text is taken to reach, in em: a face's ascent and descent, near enough for a centre. */
 /** How far past a scanned line's last word its cover reaches, in ems of the line's size: a trailing mark's room. */
 const TRAILING_REACH = 0.25;
+/** How far above and below its baseline a line of added text is taken to reach, in em: a face's ascent and descent, near enough for a centre. */
 const ASCENT_EM = 0.8;
 const DESCENT_EM = 0.2;
 
@@ -1435,7 +1435,8 @@ function write(
     // LINE wraps where the editor laid it out to, its column's edge or the page's margin (`oneLineReach`, `reach`), never
     // at its own old end: a tight box wrapped on its first added letter (the owner's test of milestone 1).
     const reach = lines.length === 1 && blockPlace?.reach !== undefined ? Math.max(inkRight, blockPlace.reach) : inkRight;
-    const blockRight = blockPlace?.width !== undefined ? blockLeft + blockPlace.width : reach;    const restOrigin = Math.min(...(lines.length > 1 ? lines.slice(1) : lines).map((line) => line[0]?.origin.x ?? 0));
+    const blockRight = blockPlace?.width !== undefined ? blockLeft + blockPlace.width : reach;
+    const restOrigin = Math.min(...(lines.length > 1 ? lines.slice(1) : lines).map((line) => line[0]?.origin.x ?? 0));
     // EACH OLD PARAGRAPH'S OWN EDGES (ADR-0179's correction of 2026-10-24), the editor's own reading of the same lines
     // (`paragraphEdges`), so a bulleted item and the plain paragraph after it in one block are each set from their own left.
     // In ink for comparing a line's start, and in origins for placing one, since an operator is placed by its origin: the

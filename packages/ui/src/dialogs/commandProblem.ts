@@ -65,6 +65,9 @@ export const COMMAND_PROBLEM_DIALOG = declareDialog({
     z.object({ code: z.literal('protection-not-reproducible') }).strict(),
     z.object({ code: z.literal('stale-target') }).strict(),
     z.object({ code: z.literal('engine-unavailable') }).strict(),
+    // A PAGE THE EDITING ENGINE REFUSED TO READ: the page's own failure, said by Edit text on the page and here for a
+    // replacement that reads the same blocks.
+    z.object({ code: z.literal('page-unreadable') }).strict(),
     z.object({ code: z.literal('raster-too-large') }).strict(),
     // A COPY OF MARKS THIS BUILD DOES NOT EXCHANGE — an image stamp, or a subtype it cannot name.
     // Said rather than swallowed, because a Copy that did nothing looks like one that worked

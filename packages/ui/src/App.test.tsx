@@ -8,7 +8,7 @@ import {
   clientOver,
 } from '@monstera/contract';
 import { type DocId, asDocId, asDocVersion, asFileHandle, err, messageKey, ok } from '@monstera/shared';
-import { act, cleanup, fireEvent, render as renderBare, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -2983,14 +2983,18 @@ describe('App', () => {
       expect(blockReads.length).toBeGreaterThan(before);
     });
 
-    it('EDIT TEXT: a page whose read FAILS for a reason of its own says so on that page and the mode STAYS on', async () => {
+    it.each([
+      // THE PAGE'S OWN: the engine refused it, so the page is what cannot be read.
+      ['page-unreadable', { code: 'page-unreadable' as const }, /text is not readable/u],
+      // OURS: said as Monstera's, never as the page's, with the incident and a way to try again.
+      ['internal', { code: 'internal' as const, incident: 'incident-page' }, /Something went wrong in Monstera.*incident-page/u],
+    ])('EDIT TEXT: a page whose read FAILS (%s) says whose failure it was on that page, opens no window, and the mode STAYS on', async (_name, error, said) => {
       vi.mocked(reportProblem).mockClear();
       const blockReads: string[] = [];
       const client = clientOver((id) => {
         if (id === 'document.textBlocks') {
           blockReads.push(id);
-          // UNDECLARED: every refusal the channel declares is the document's, so only this can be one page's.
-          return Promise.resolve(err({ code: 'internal' as const, incident: 'incident-page' }));
+          return Promise.resolve(err(error));
         }
         const answers: Readonly<Record<string, unknown>> = OPEN_DOCUMENT_ANSWERS;
         const answer = answers[id];
@@ -3003,23 +3007,98 @@ describe('App', () => {
       await act(async () => {
         await Promise.resolve();
       });
-      expect(vi.mocked(reportProblem)).toHaveBeenCalledTimes(1);
       // THE PAGE SAYS IT, in its own words, where the engine-unavailable sentence ends the mode instead. The first page's
       // own slot: the page ahead (ADR-0247) is read for Edit text too, and says the same.
-      expect(await within(firstPageSlot()).findByText(/text is not readable/u)).toBeDefined();
+      await waitFor(() => {
+        expect(firstPageSlot().textContent).toMatch(said);
+      });
+      // AND ONLY THE PAGE: one sentence said twice, once in a window over the document, is what this replaced.
+      expect(vi.mocked(reportProblem)).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).toBeNull();
       // STILL ON, asserted by the next press: a mode that was left is turned on again and asks again, and one still on is
       // turned OFF by it and reads nothing.
       const before = blockReads.length;
-      // THE SENTENCE'S DIALOG answered by its own button, since Escape would also be the mode's own way out.
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-        await Promise.resolve();
-      });
       await pressCommand('Edit text', 'Edit');
       await act(async () => {
         await Promise.resolve();
       });
       expect(blockReads.length).toBe(before);
+    });
+
+    /** What the two editing modes read of a page that holds nothing: well formed and empty. */
+    const EMPTY_PAGE_READS = {
+      'document.textBlocks': { version: asDocVersion(1), blocks: [], next: null, truncated: false, formsLeft: NO_FORMS_LEFT, unaddressable: 0, rewrite: 'operators' },
+      'document.pageObjects': { version: asDocVersion(1), objects: [], next: null, truncated: false },
+    };
+
+    it('EDIT TEXT: *Try again* on a page Monstera failed to read reads it once more, and the words are there', async () => {
+      let failing = true;
+      const client = clientOver((id) => {
+        if (id === 'document.textBlocks' && failing) return Promise.resolve(err({ code: 'internal' as const, incident: 'incident-page' }));
+        const answers: Readonly<Record<string, unknown>> = { ...OPEN_DOCUMENT_ANSWERS, ...EMPTY_PAGE_READS };
+        const answer = answers[id];
+        if (answer === undefined) throw new Error(`this fixture has no answer for ${id}`);
+        return Promise.resolve(ok(answer));
+      });
+      render(<App client={client} settings={freshSettings()} />);
+      await withDocumentOpen();
+      await pressCommand('Edit text', 'Edit');
+      const again = await within(firstPageSlot()).findByRole('button', { name: 'Try again' });
+      failing = false;
+      await act(async () => {
+        fireEvent.click(again);
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(firstPageSlot().textContent).not.toMatch(/went wrong/u);
+      });
+    });
+
+    it.each([
+      ['no mode on', undefined],
+      ['Edit text on', 'Edit text'],
+      ['Edit object on', 'Edit all objects'],
+    ] as const)('OPENING A DOCUMENT shows no error window, with %s and every read behind the open failing inside Monstera', async (_name, mode) => {
+      // THE WHOLE CLASS: a person who opens a document asked for the document. Everything the window then reads for
+      // itself — its text, lists, links, look — may fail, and each failure is said where its result would have been.
+      vi.mocked(reportProblem).mockClear();
+      const failed: string[] = [];
+      let failing = false;
+      const client = clientOver((id) => {
+        const answers: Readonly<Record<string, unknown>> = { ...OPEN_DOCUMENT_ANSWERS, ...EMPTY_PAGE_READS };
+        // WHAT OPENS THE DOCUMENT and what is not a read of it keeps working; every other read of it fails.
+        const opens = !id.startsWith('document.') || ['document.open', 'document.openSeveral', 'document.openWaiting', 'document.held', 'document.viewModel', 'document.adoptOldBackups', 'document.recent'].includes(id);
+        if (failing && !opens) {
+          failed.push(id);
+          return Promise.resolve(err({ code: 'internal' as const, incident: `incident-${id}` }));
+        }
+        const answer = answers[id];
+        if (answer === undefined) throw new Error(`this fixture has no answer for ${id}`);
+        return Promise.resolve(ok(answer));
+      });
+      render(<App client={client} settings={freshSettings()} />);
+      if (mode !== undefined) {
+        await withDocumentOpen();
+        await pressCommand(mode, 'Edit');
+      }
+      failing = true;
+      if (mode === undefined) await withDocumentOpen();
+      // WITH A MODE ON the document is read again at each version, which is what opening another one does to it.
+      else {
+        await act(async () => {
+          fireEvent.keyDown(document.body, { key: 'o', ctrlKey: true });
+          await Promise.resolve();
+        });
+      }
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      // NOT VACUOUS: reads did fail while this case looked.
+      expect(failed.length).toBeGreaterThan(0);
+      expect(vi.mocked(reportProblem)).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
     });
 
     it.each(['serif', 'mono'] as const)(

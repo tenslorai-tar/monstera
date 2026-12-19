@@ -633,5 +633,8 @@ describe('names', () => {
     expect(typefaceOf('TimesNewRomanPS-BoldMT')).toBe('Times New Roman');
     expect(typefaceOf('Helvetica-Oblique')).toBe('Arial');
     expect(typefaceOf('SegoeUI')).toBe('Segoe UI');
+    // A RECOGNISED SCAN'S WORDS are in a font with no letters, which is no name to hand PowerPoint.
+    expect(typefaceOf('MonsteraGlyphless')).toBe('Calibri');
+    expect(typefaceOf('GlyphLessFont')).toBe('Calibri');
   });
 });

@@ -304,6 +304,7 @@ import {
   FORM_FIELD_REQUIRED_EMPTY,
   FORM_FIELD_REQUIRED_LEFT,
   LINK_ADDED,
+  OBJECT_EDIT_READ_FAILED,
   TEXT_JOIN_FAMILY_KEPT,
   SPLIT_SECOND_LABEL,
   TOAST_DISMISS,
@@ -5005,17 +5006,21 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
             ...(last.unpacked === true ? { unpacked: true as const } : {}),
           };
         }
+        // ONE PAGE'S FAILURE IS SAID ON THAT PAGE, by `EditTextLayer`'s note, and the mode stays on for the pages that
+        // read: leaving would take every other page's editing away with it. No window opens for it — a person who opens a
+        // document with Edit text on asked for a document, not for a report. Whose failure it was decides the words: the
+        // engine refusing the page is the page's, and `internal` is Monstera's and offers to try again.
+        if (answer.error.code === 'page-unreadable') return { unread: 'page' };
+        if (answer.error.code === 'internal') return { unread: 'monstera', incident: answer.error.incident };
         if (!refusal.reported) {
           refusal.reported = true;
           reportProblem(deps, answer.error);
-          // EVERY REFUSAL `document.textBlocks` DECLARES is the document's — no engine, a poisoned document, one no
-          // longer open — and every page would give it, so the mode ends with its one sentence. Only an UNDECLARED
-          // failure can be one page's, and for it the mode stays on for the pages that read: the refused page says so
-          // itself (`EditTextLayer`'s note), where leaving would take every other page's editing away with it. Keyed
-          // on `engine-unavailable` alone, a poisoned document kept the mode on with every page saying other pages
-          // could be edited (VVVVVVV-20). NOT for a document this window closed (ADR-0294): the tool is the
-          // application's, and the person closed a document, not the tool, so the next document keeps it.
-          if (answer.error.code !== 'internal' && answer.error.code !== DOCUMENT_CLOSED_HERE) setToolId(undefined);
+          // EVERY OTHER REFUSAL is the document's — no engine, a poisoned document, one no longer open — and every page
+          // would give it, so the mode ends with its one sentence. Keyed on `engine-unavailable` alone, a poisoned
+          // document kept the mode on with every page saying other pages could be edited (VVVVVVV-20). NOT for a document
+          // this window closed (ADR-0294): the tool is the application's, and the person closed a document, not the
+          // tool, so the next document keeps it.
+          if (answer.error.code !== DOCUMENT_CLOSED_HERE) setToolId(undefined);
         }
         return undefined;
       },
@@ -5109,12 +5114,15 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
       }
       if (answer.refused !== undefined && !refusal.reported) {
         refusal.reported = true;
-        reportProblem(deps, answer.refused);
+        // MONSTERA'S OWN FAILURE IS A NOTE, never a window: this read runs as a document opens with the mode on, and the
+        // person asked for the document. The document's own refusals are said as any command's are.
+        if (answer.refused.code === 'internal') toast('problem', OBJECT_EDIT_READ_FAILED);
+        else reportProblem(deps, answer.refused);
         setToolId(undefined);
       }
       return undefined;
     };
-  }, [applied, ask, client, objectFilter, setToolId, shownDocId, signatures, stamp, toolId]);
+  }, [applied, ask, client, objectFilter, setToolId, shownDocId, signatures, stamp, toast, toolId]);
   /** Edit object's mode on the document on show, or `undefined` when it is off. */
   const objectEditing = useMemo<PageListProps['editing']>(() => {
     if (readObjects === undefined || open === undefined) return undefined;

@@ -236,6 +236,19 @@ describe('when it asks', () => {
     expect(noteShown()).toBe(true);
   });
 
+  it('a pointer let go outside the window is not held for ever, and a control losing the focus does not release one', async () => {
+    let question: ReviewQuestion = 'nothing';
+    await drawn(() => question);
+    fireEvent.pointerDown(document.body);
+    fireEvent.blur(document.body);
+    question = 'review';
+    await pass(ASK_MAIN_MS * 2);
+    expect(noteShown()).toBe(false);
+    fireEvent.blur(window);
+    await pass(HANDS_AWAY_MS + MOMENT_CHECK_MS);
+    expect(noteShown()).toBe(true);
+  });
+
   it('an answer that arrives after the moment has passed is HELD BACK and asked for again', async () => {
     let settle: (value: unknown) => void = () => undefined;
     let first = true;

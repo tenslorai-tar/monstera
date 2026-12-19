@@ -3133,6 +3133,7 @@ export const engineChannels = {
                 chosen: faceChoiceSchema.nullable(),
                 candidates: z.array(faceChoiceSchema).max(BLOCK_FACE_CANDIDATES_MAX).readonly(),
                 ink: wordsInkSchema.exactOptional(),
+                unseen: z.literal(true).exactOptional(),
               })
               .strict(),
           )

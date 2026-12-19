@@ -89,7 +89,10 @@ export async function readBlockFaces(
     const answerFonts = named.map((font, place): BlockFont => {
       const own = font.subtype !== 'Type3';
       const seen = inkOf.get(place);
-      const ink = seen === undefined ? {} : { ink: seen };
+      const ink = {
+        ...(seen === undefined ? {} : { ink: seen }),
+        ...(font.paintsNothing === true ? { unseen: true as const } : {}),
+      };
       if (source === null || weights === null) return { own, chosen: null, candidates: [], ...ink };
       const request = weights.requestFor(font);
       // THE FACE A NEW WORD GOES TO, asked of the block's own words in this font so a face carrying their script is the

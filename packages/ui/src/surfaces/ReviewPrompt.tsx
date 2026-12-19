@@ -76,9 +76,12 @@ export function ReviewPrompt({
   const input = useRef<{ last: number | undefined; pressed: boolean }>({ last: undefined, pressed: false });
   useEffect(() => {
     const heard = (event: Event): void => {
+      // A control losing the focus is heard here as well, and a press causes that while it is still held.
+      if (event.type === 'blur' && event.target instanceof Node) return;
       input.current = { last: Date.now(), pressed: event.type === 'keydown' ? input.current.pressed : event.type === 'pointerdown' };
     };
-    const kinds = ['keydown', 'pointerdown', 'pointerup', 'pointercancel'] as const;
+    // `blur` TOO: a button let go outside the window is not heard as released, and the window lost the focus with it.
+    const kinds = ['keydown', 'pointerdown', 'pointerup', 'pointercancel', 'blur'] as const;
     for (const kind of kinds) window.addEventListener(kind, heard, { passive: true, capture: true });
     return (): void => {
       for (const kind of kinds) window.removeEventListener(kind, heard, { capture: true });

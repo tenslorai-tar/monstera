@@ -32,6 +32,7 @@ function opened() {
     held: () => false,
     putBack: () => undefined,
     fonts: [],
+    familyOf: (face) => (face === 'Body' ? 'Shown Body' : undefined),
   });
   let told = 0;
   const stop = onEditorChange(() => {
@@ -58,6 +59,16 @@ describe('the open editor’s announcements (ADR-0274’s measurement)', () => {
     // ZERO, where every key announced before: the Properties panel re-rendered and every command's `when` was asked again.
     expect(editor.told()).toBe(0);
     expect(openEditorSnapshot()).toBe(before);
+    editor.done();
+  });
+
+  it('shows the family its face is SAID to be, and none for a face that names no family — never the face’s own key', () => {
+    const editor = opened();
+    expect(openEditorSnapshot().state?.family).toBe('Shown Body');
+    const { model } = editor.store.get();
+    const all = { anchor: { paragraph: 0, offset: 0 }, focus: { paragraph: 0, offset: 5 } };
+    editor.store.change(applyStyle(model, all, { face: 'run:3' }), 'other');
+    expect(openEditorSnapshot().state).not.toHaveProperty('family');
     editor.done();
   });
 
@@ -90,6 +101,7 @@ describe('leaving an editor that holds refused words (ADR-0278)', () => {
         putBacks += 1;
       },
       fonts: [],
+      familyOf: (face) => face,
     });
     const unbind = answerLeavingWith((id) => {
       asked.push(id);
@@ -164,6 +176,7 @@ describe('leaving an editor that holds refused words (ADR-0278)', () => {
         putBacks += 1;
       },
       fonts: [],
+      familyOf: (face) => face,
     });
     await expect(leaveOpenEditor()).resolves.toBe(false);
     expect(putBacks).toBe(0);

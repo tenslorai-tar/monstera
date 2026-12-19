@@ -168,7 +168,7 @@ describe('DestinationsPanel', () => {
     );
     await settle();
     expect(broken.querySelector('.m-destinations-empty')?.textContent).toBe(
-      'The outline could not be read.',
+      'Something went wrong in Monstera, so the outline isn’t shown. Try again',
     );
   });
 

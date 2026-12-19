@@ -17,18 +17,20 @@ import {
   TEXT_EDIT_LAYER_LABEL,
   TEXT_EDIT_NONE,
   TEXT_EDIT_PAST_PAGE,
+  TEXT_EDIT_READ_FAILED,
   TEXT_EDIT_RECOGNISE,
   TEXT_EDIT_TRUNCATED,
   TEXT_EDIT_UNREADABLE,
 } from '../messages/en.js';
 import { paperAround } from '../paperAround.js';
+import { ReadProblem } from '../ReadProblem.js';
 import type { TextBlock } from '../textBlock.js';
 import { neighbourOf, pageBox, wordsOfBlock } from '../textBlockOps.js';
 import type { BlockBox } from '../textPlacement.js';
 import { AreaPatch, type CssArea, type PatchArea } from './AreaPatch.js';
 import { modelOfBlock } from './blockModel.js';
 import { BlockEditor, type Opening } from './BlockEditor.js';
-import { type FreshBox, type PageBlocks, type Placed, boxStyle, cssMatrixOf, fontsOfPage, freshBox, insertOf, newlyCovered, overlaps, pastItsPage, place, pushedPastPage } from './editing.js';
+import { type FreshBox, type PageBlocks, type PageUnread, type Placed, boxStyle, cssMatrixOf, fontsOfPage, freshBox, insertOf, newlyCovered, overlaps, pastItsPage, place, pushedPastPage } from './editing.js';
 import { type ShownPage, runFamiliesOf } from './pdfjsFaces.js';
 import { type FaceKind, type FaceReads, type RunFaces, useRunFaces } from './runFaces.js';
 
@@ -57,8 +59,10 @@ export interface EditTextLayerProps {
   readonly geometry: OverlayPage;
   /** The page's blocks, or `undefined` while they are being read or where the read was refused. */
   readonly blocks: PageBlocks | undefined;
-  /** Whether the read of this page was REFUSED: the page says so, and the mode stays on for the others. */
-  readonly unreadable?: boolean;
+  /** The read of this page gave no blocks, and whose failure that was: the page says so, and the mode stays on for the others. */
+  readonly unread?: PageUnread;
+  /** Reads the page once more, for *Try again* on a failure of Monstera's. */
+  readonly onReadAgain?: () => void;
   /** Whether a press on the empty page opens a box of new text (Add text), rather than being nothing. */
   readonly adding?: boolean;
   readonly onInsert?: (insert: PageInsert, read: BlocksRead) => Promise<BlockCommit>;
@@ -92,6 +96,9 @@ export interface EditTextLayerProps {
   /** The version the page on screen is drawn from, which a patch is kept until. */
   readonly drawn?: DocVersion;
 }
+
+/** Nothing to read again: a layer whose page's read did not fail. */
+const NO_READ_AGAIN = (): void => undefined;
 
 /** The margin drawn around an edited area, in CSS pixels: a letter's antialiased edge reaches past its box. */
 const PATCH_MARGIN = 4;
@@ -172,7 +179,8 @@ export function EditTextLayer({
   page,
   geometry,
   blocks,
-  unreadable = false,
+  unread,
+  onReadAgain = NO_READ_AGAIN,
   adding = false,
   onInsert,
   onAdded,
@@ -355,7 +363,10 @@ export function EditTextLayer({
   );
 
   const notes: ReactElement[] = [];
-  if (unreadable && blocks === undefined) notes.push(<p key="unreadable">{_(TEXT_EDIT_UNREADABLE)}</p>);
+  if (unread?.unread === 'page') notes.push(<p key="unreadable">{_(TEXT_EDIT_UNREADABLE)}</p>);
+  if (unread?.unread === 'monstera') {
+    notes.push(<ReadProblem key="read-failed" message={TEXT_EDIT_READ_FAILED} onRetry={onReadAgain} reference={unread.incident} />);
+  }
   if (blocks !== undefined) {
     // NOT WHERE THE PAGE ITSELF SAYS IT IS A PICTURE: its note says so and makes the offer there (`PageList`, W7).
     if (!pictureNoted && blocks.blocks.length === 0 && blocks.unaddressable === 0) {

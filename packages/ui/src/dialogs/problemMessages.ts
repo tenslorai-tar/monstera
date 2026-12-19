@@ -65,6 +65,7 @@ import {
   PROBLEM_STALE_TARGET,
   TEXT_EDIT_CHARACTERS_LABEL,
   TEXT_EDIT_NOT_WRITABLE,
+  TEXT_EDIT_UNREADABLE,
   TEXT_NOT_IN_PLACE,
 } from '../messages/en.js';
 
@@ -77,6 +78,7 @@ export type CommandProblem =
   | { readonly code: 'protection-not-reproducible' }
   | { readonly code: 'stale-target' }
   | { readonly code: 'engine-unavailable' }
+  | { readonly code: 'page-unreadable' }
   | { readonly code: 'raster-too-large' }
   | { readonly code: 'not-copyable' }
   | { readonly code: 'comment-too-long' }
@@ -212,6 +214,7 @@ const CODE_MESSAGE: Readonly<Record<Exclude<CommandProblem['code'], 'edit-refuse
   'protection-not-reproducible': PROBLEM_PROTECTION_NOT_REPRODUCIBLE,
   'stale-target': PROBLEM_STALE_TARGET,
   'engine-unavailable': PROBLEM_ENGINE_UNAVAILABLE,
+  'page-unreadable': TEXT_EDIT_UNREADABLE,
   'raster-too-large': PROBLEM_RASTER_TOO_LARGE,
   'not-copyable': PROBLEM_NOT_COPYABLE,
   'comment-too-long': PROBLEM_COMMENT_TOO_LONG,

@@ -42,6 +42,11 @@ export interface OpenEditor {
   readonly fonts: readonly string[];
   /** The chain's faces for the words in `face` (the kit's face key), from the block's read on open; absent while read. */
   readonly faces?: (face: string) => EditorFaces | undefined;
+  /**
+   * The family a person is told words in `face` are in, or `undefined` where there is none to name. A face key is the
+   * kit's own (`run:3` for a run whose font the page does not name) and is never shown as it is.
+   */
+  readonly familyOf: (face: string) => string | undefined;
 }
 
 /** The chain's faces for the words at the selection: the picker's *Closest matches*, and the styles each family has. */
@@ -282,7 +287,8 @@ function kitAction(action: FormatAction): KitAction {
 }
 
 /** The kit's state as the controls show it: a mixed toggle is not pressed, and each value is the one most letters use. */
-function shownState(state: KitState, here: RunStyle): FormatState {
+function shownState(state: KitState, here: RunStyle, familyOf: OpenEditor['familyOf']): FormatState {
+  const family = familyOf(state.face.value);
   return {
     bold: state.bold === 'on',
     italic: state.italic === 'on',
@@ -292,7 +298,7 @@ function shownState(state: KitState, here: RunStyle): FormatState {
     colour: state.colour.value,
     ...(here.highlight === null ? {} : { highlight: here.highlight }),
     ...(here.spacing === 0 ? {} : { spacing: here.spacing }),
-    family: state.face.value,
+    ...(family === undefined ? {} : { family }),
     ...(state.superscript === 'on' ? { rise: 'superscript' as const } : state.subscript === 'on' ? { rise: 'subscript' as const } : {}),
   };
 }
@@ -302,7 +308,7 @@ export function openEditorState(): FormatState | undefined {
   if (open === undefined) return undefined;
   const { model, selection, pending } = open.store.get();
   const here = pending ?? styleAt(model, isCollapsed(selection) ? selection.focus : selection.anchor);
-  return shownState(open.store.format(), here);
+  return shownState(open.store.format(), here, open.familyOf);
 }
 
 /** How the paragraph at the caret is set; `undefined` with no editor open. */

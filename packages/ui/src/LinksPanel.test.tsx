@@ -191,7 +191,7 @@ describe('LinksPanel', () => {
     );
     await settle();
     expect(refusedPanel.querySelector('.m-links-empty')?.textContent).toBe(
-      'The links on this page could not be read.',
+      'Something went wrong in Monstera, so this page’s links aren’t shown. Try again',
     );
   });
 

@@ -254,4 +254,9 @@ describe('baseFontName', () => {
     expect(baseFontName('Arial')).toBe('Arial');
     expect(baseFontName('')).toBe('Calibri');
   });
+
+  it('names no recognition layer’s font, Monstera’s or another tool’s, in Word or Excel', () => {
+    expect(baseFontName('MonsteraGlyphless')).toBe('Calibri');
+    expect(baseFontName('GlyphLessFont')).toBe('Calibri');
+  });
 });

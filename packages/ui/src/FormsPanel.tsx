@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react';
 import type { ContractClient, FieldFill, FormFieldKind } from '@monstera/contract';
 import type { DocId, DocVersion, MessageKey } from '@monstera/shared';
-import { type ReactElement, useEffect, useId, useState } from 'react';
+import { type ReactElement, useEffect, useId, useReducer, useState } from 'react';
 
 import { ChoiceOptions, FieldTextBox } from './forms/FieldControls.js';
 import { type ListedField, fieldFill } from './forms/fieldFill.js';
@@ -36,6 +36,7 @@ import { Icon } from './primitives/Icon.js';
 import type { IconName } from './primitives/icons.js';
 import { ListCard } from './primitives/ListCard.js';
 import { pdfjsPageOf } from './pageNumbering.js';
+import { ReadProblem } from './ReadProblem.js';
 import { readWholeList } from './readWholeList.js';
 
 /**
@@ -118,6 +119,7 @@ export function FormsPanel({
 }): ReactElement | null {
   const { i18n } = useLingui();
   const [state, setState] = useState<PanelState>({ kind: 'idle' });
+  const [attempt, again] = useReducer((count: number) => count + 1, 0);
   const [query, setQuery] = useState('');
   const panelId = useId();
 
@@ -147,7 +149,7 @@ export function FormsPanel({
     return (): void => {
       cancelled = true;
     };
-  }, [client, docId, version]);
+  }, [client, docId, version, attempt]);
 
   // THE STATE CARRIES THE VERSION IT DESCRIBES. Showing the previous version's fields while the new answer is in flight
   // would be rows whose indices point into a walk that has moved, and every control on them writes.
@@ -157,7 +159,7 @@ export function FormsPanel({
   if (state.kind === 'unavailable') {
     return (
       <section className="m-forms-panel" aria-label={i18n._(FORMS_LABEL)}>
-        <p className="m-forms-empty">{i18n._(FORMS_UNAVAILABLE)}</p>
+        <ReadProblem className="m-forms-empty" message={FORMS_UNAVAILABLE} onRetry={again} />
       </section>
     );
   }

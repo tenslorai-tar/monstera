@@ -21,6 +21,18 @@ export function withoutSubsetTag(name: string): string {
   return name.replace(SUBSET_TAG, '');
 }
 
+/** A recognition layer's font, by the names the recognisers give it: Monstera's own, and the one other tools share. */
+const RECOGNITION_FONT = /^(?:monstera)?glyph-?less(?:font)?$/iu;
+
+/**
+ * Whether a font name is one a recogniser gave the font of its invisible text, which holds no letters: no font a person
+ * has, can choose, or should ever be shown. Every list, field and export that names a font asks this first, and names the
+ * font the words are really written in, or none.
+ */
+export function isRecognitionFont(name: string): boolean {
+  return RECOGNITION_FONT.test(withoutSubsetTag(name));
+}
+
 /**
  * Which bundled family stands in for which, by normalised family name: the metric-compatible pairs (Arimo for Arial
  * and Helvetica, Tinos for Times New Roman, Cousine for Courier New, Carlito for Calibri, Caladea for Cambria) and the

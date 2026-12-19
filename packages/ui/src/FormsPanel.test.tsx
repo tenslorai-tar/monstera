@@ -401,7 +401,7 @@ describe('FormsPanel — the states', () => {
 
   it('a REFUSAL is its own state, not an empty form', async () => {
     await panel([], { refuse: true });
-    expect(screen.getByText('The form fields in this document could not be read.')).toBeTruthy();
+    expect(screen.getByText(/Something went wrong in Monstera, so the form fields aren’t shown/u)).toBeTruthy();
     expect(screen.queryByText('This document has no form fields.')).toBeNull();
   });
 

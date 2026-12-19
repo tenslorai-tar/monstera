@@ -146,6 +146,7 @@ export {
   SUBSET_TAG,
   faceSeenAs,
   instanceName,
+  isRecognitionFont,
   normaliseFamily,
   withoutInstance,
   withoutSubsetTag,

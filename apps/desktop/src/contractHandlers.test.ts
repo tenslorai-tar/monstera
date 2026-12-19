@@ -3461,6 +3461,20 @@ describe('a dense page’s blocks and objects answer in parts the contract accep
     expect(wholeLast.ok && wholeLast.value.truncated).toBe(false);
   });
 
+  it('answers `page-unreadable` only where PDFium refused the document or the page; any other failure stays ours', async () => {
+    const failing = (thrown: Error) =>
+      harness(OPENED, () => Promise.resolve(null), undefined, {
+        commands: { textBlocks: () => Promise.reject(thrown) } as unknown as DocumentCommands,
+      }).handlers['document.textBlocks']({ docId: A_DOC, page: 0, from: 0 });
+    for (const step of ['open', 'page'] as const) {
+      expect(await failing(new EditRefusedError(step, 3, 'PDFium refused'))).toStrictEqual({ ok: false, error: { code: 'page-unreadable' } });
+    }
+    // RETHROWN, which the boundary answers as `internal` with an incident: an engine that ended, and a step that is no
+    // reading of the page.
+    await expect(failing(new Error('the host ended'))).rejects.toThrow('the host ended');
+    await expect(failing(new EditRefusedError('generate', 6, 'PDFium refused'))).rejects.toThrow('PDFium refused');
+  });
+
   it('a page READ UNPACKED says so on every part (ADR-0232), so its edits are sent with `unpack`; CONTROL: a plain read does not', async () => {
     // THE OWNER'S BROCHURE, 2026-10-21: the handler named the fields it passed and `unpacked` was not one, so a pull
     // quote in a form was edited by indices of the unpacked page sent without `unpack`, and refused.

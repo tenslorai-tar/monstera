@@ -71,6 +71,7 @@ import {
   DocumentNotOpenError,
   StaleReadError,
   type DocumentService,
+  EditRefusedError,
   EngineFormDataExportFailed,
   EngineAnnotationDataExportFailed,
   type IdentityReader,
@@ -3644,6 +3645,8 @@ function textBlocksHandler(commands: DocumentCommands): ContractHandlers['docume
       if (thrown instanceof DocumentNotOpenError) return err({ code: 'document-not-open' });
       if (thrown instanceof DocumentPoisonedError) return err({ code: 'document-poisoned' });
       if (thrown instanceof EngineUnavailableError) return err({ code: 'engine-unavailable' });
+      // PDFIUM REFUSED THE DOCUMENT OR THE PAGE ITSELF, the one failure here that is the page's and not ours.
+      if (thrown instanceof EditRefusedError && (thrown.step === 'open' || thrown.step === 'page')) return err({ code: 'page-unreadable' });
       throw thrown;
     }
   };

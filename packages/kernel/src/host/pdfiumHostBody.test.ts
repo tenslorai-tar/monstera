@@ -250,6 +250,9 @@ function start(files: Files, applied: ByteImage = new Uint8Array([9, 9, 9]), dra
     // ONE CALL FOR ALL ITS PAGES, recorded as one, so a handler asking once a page is seen as several opens.
     textRuns: (image, pages) => {
       calls.push(`text-runs:${pages.join(',')}:${seen(image)}`);
+      // TWO FAILURES BY THE IMAGE'S ONE BYTE: PDFium refusing the page at its step, and anything else going wrong here.
+      if (image.bytes.length === 1 && image.bytes[0] === 250) return Promise.reject(new EditRefusedError('page', 3, 'PDFium could not load page 0'));
+      if (image.bytes.length === 1 && image.bytes[0] === 251) return Promise.reject(new Error('an invariant of ours did not hold'));
       return Promise.resolve(pages.map(() => ({
         runs: RUNS,
         truncated: false,
@@ -1002,6 +1005,21 @@ describe('the PDFium host body', () => {
       },
     });
     expect(calls).toStrictEqual(['page-content:4:7']);
+  });
+
+  it('tells PDFium refusing a PAGE from anything else going wrong, so only the first is said to be the page’s', async () => {
+    for (const [byte, error] of [
+      [250, { code: 'edit-refused', detail: { step: 'page', engineError: 3 } }],
+      [251, { code: 'engine-refused' }],
+    ] as const) {
+      stream = stubStream();
+      const files = emptyFiles();
+      const { session } = await openArea(files);
+      files.read.set(`${AREA.snapshotDirectory}|${IN}`, new Uint8Array([byte]));
+      stream.feed(request('t1', 'engine/text-runs', { session, from: IN, password: null, page: 0, clips: null }, ANSWER));
+      await stream.whenSent(2);
+      expect(answerIn(stream.sent[1])).toMatchObject({ body: { ok: false, error } });
+    }
   });
 
   it('refuses the runs of a page the document cannot answer', async () => {

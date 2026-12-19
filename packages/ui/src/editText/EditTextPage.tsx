@@ -1,18 +1,19 @@
 import type { DocVersion } from '@monstera/shared';
-import { type ReactElement, useCallback, useEffect, useState } from 'react';
+import { type ReactElement, useCallback, useEffect, useReducer, useState } from 'react';
 
 import type { OverlayPage } from '../annotations/annotationSpace.js';
 import { useSettledRead } from '../useSettledPages.js';
 import type { PatchArea } from './AreaPatch.js';
 import type { TextBlock } from '../textBlock.js';
-import type { PageBlocks, TextEditing } from './editing.js';
+import type { PageBlocks, PageUnread, TextEditing } from './editing.js';
 import { EditTextLayer } from './EditTextLayer.js';
 import type { ShownPage } from './pdfjsFaces.js';
 
-/** A read of a page's blocks, and the version it was read at; `blocks` undefined for a refused read. */
+/** A read of a page's blocks, and the version it was read at; `unread` for a read that gave none, and whose failure it was. */
 interface BlocksAnswer {
   readonly version: DocVersion;
   readonly blocks: PageBlocks | undefined;
+  readonly unread: PageUnread | undefined;
 }
 
 /**
@@ -62,20 +63,24 @@ export function EditTextPage({
   // ONE FUNCTION PER PAGE AND EDITING, so the layer's read of the page's objects runs once per write.
   const pageObjects = useCallback((within: TextBlock['box']) => editing.objects(page, within), [editing, page]);
   const reads = useSettledRead(paused, version);
+  /** Counts the person's *Try again* presses after a read that failed: each reads the page once more. */
+  const [attempt, again] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     if (!reads) return;
     let current = true;
-    void read(page).then((blocks) => {
+    void read(page).then((found) => {
       if (!current) return;
+      const answered: BlocksAnswer =
+        found !== undefined && 'unread' in found ? { version, blocks: undefined, unread: found } : { version, blocks: found, unread: undefined };
       setAnswers((had) => {
         const previous = had.current !== undefined && had.current.version !== version ? had.current : had.previous;
-        return previous === undefined ? { current: { version, blocks } } : { previous, current: { version, blocks } };
+        return previous === undefined ? { current: answered } : { previous, current: answered };
       });
     });
     return () => {
       current = false;
     };
-  }, [page, read, reads, version]);
+  }, [attempt, page, read, reads, version]);
 
   return (
     <EditTextLayer
@@ -103,8 +108,8 @@ export function EditTextPage({
       {...(patch === undefined ? {} : { patch })}
       {...(shown === undefined ? {} : { shown })}
       spell={editing.spell}
-      // AN ANSWER WITH NO BLOCKS is a refused read, as against no answer yet.
-      unreadable={answer !== undefined && answer.blocks === undefined}
+      onReadAgain={again}
+      {...(answer?.unread === undefined ? {} : { unread: answer.unread })}
     />
   );
 }

@@ -779,15 +779,16 @@ export type SaveWriteCause = (typeof SAVE_WRITE_CAUSES)[number];
 export type ComposeRefusal = (typeof COMPOSE_REFUSALS)[number];
 
 /**
- * Optimize's three settings, by the name a person picks, and what each asks MuPDF's image
- * rewriter for ([ADR-0087](../../../docs/DECISIONS/0087-optimize-is-mupdfs-native-image-rewriter-in-the-compose-host.md)
- * Decision 3): the JPEG quality for images stored lossy, and the dpi above which a colour or grey
- * image is subsampled, and to what.
+ * The rewriter's steps from lightest to strongest
+ * ([ADR-0298](../../../docs/DECISIONS/0298-a-smaller-copy-may-be-asked-for-by-size.md) Decision 2): the three named
+ * settings and a step halfway between each two. A size a person types is met by the first step that fits; Low, the last,
+ * is the floor, below which pictures would become unreadable. Each named setting IS a step, so the two are one table.
  *
- * Measured 2026-09-19 over the eleven-document corpus (`scripts/research/imageRewrite.mjs`):
- * −10.6%, −11.6% and −25.6% in total, every page count held, 4 of 4 tagged documents keeping
- * their structure tree. One table, read by the renderer for the names, by `main` for the numbers
- * it sends, and by the host's channel for the bounds.
+ * Each asks MuPDF's image rewriter ([ADR-0087](../../../docs/DECISIONS/0087-optimize-is-mupdfs-native-image-rewriter-in-the-compose-host.md)
+ * Decision 3) for a JPEG quality for images stored lossy, and the dpi above which a colour or grey image is subsampled,
+ * and to what. Measured 2026-09-19 over the eleven-document corpus (`scripts/research/imageRewrite.mjs`), the three named
+ * settings: −10.6%, −11.6% and −25.6% in total, every page count held, 4 of 4 tagged documents keeping their structure
+ * tree. Read by the renderer for the names, by `main` for the numbers it sends, and by the host's channel for the bounds.
  */
 export const OPTIMIZE_LADDER = [
   { quality: 85, over: 300, to: 200 },
@@ -797,12 +798,7 @@ export const OPTIMIZE_LADDER = [
   { quality: 50, over: 150, to: 100 },
 ] as const;
 
-/**
- * The rewriter's steps from lightest to strongest
- * ([ADR-0298](../../../docs/DECISIONS/0298-a-smaller-copy-may-be-asked-for-by-size.md) Decision 2): the three named
- * settings and a step halfway between each two. A size a person types is met by the first step that fits; Low, the last,
- * is the floor, below which pictures would become unreadable. Each named setting IS a step, so the two are one table.
- */
+/** Which step of {@link OPTIMIZE_LADDER} each setting a person picks by name is. */
 export const OPTIMIZE_STEP = { high: 0, medium: 2, low: 4 } as const;
 
 /** Each named setting's numbers, read from its step of {@link OPTIMIZE_LADDER}. */

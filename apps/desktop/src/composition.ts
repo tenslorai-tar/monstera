@@ -220,7 +220,7 @@ import {
   fetchGuardedPdf,
   postGuarded,
 } from '@monstera/kernel';
-import { type DocId, HeldPassword, normaliseRotation, pathlessCause } from '@monstera/shared';
+import { type DocId, HeldPassword, isRecognitionFont, normaliseRotation, pathlessCause } from '@monstera/shared';
 
 import {
   ENGINE_HOST_PROCESS_MEMORY_LIMIT_BYTES,
@@ -1867,7 +1867,11 @@ export function createShellDependencies(composition: ShellComposition): ShellDep
                 bold: run.style.bold,
                 // THE FONT'S NAME, for the picker's *In this document* and added text beside the run (D2, B4.3); a page
                 // that names none, or a name past the wire's bound, sends none rather than a cut name nothing would resolve.
-                ...(run.style.font === '' || run.style.font.length > MAX_FONT_FAMILY_NAME ? {} : { font: run.style.font }),
+                // A RECOGNITION LAYER'S FONT IS NONE TOO: it holds no letters, so no word is added or shown in it, and its
+                // name is not one a person has ever seen.
+                ...(run.style.font === '' || run.style.font.length > MAX_FONT_FAMILY_NAME || isRecognitionFont(run.style.font)
+                  ? {}
+                  : { font: run.style.font }),
                 baseline: run.style.baseline,
                 // THE DECORATIONS ITS WORDS CARRY (the owner's L2), each only where present.
                 ...(run.style.underline === true ? { underline: true as const } : {}),

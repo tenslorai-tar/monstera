@@ -1,4 +1,4 @@
-import { pageTransform, pdfPoint, toViewport, type PageTransform } from '@monstera/shared';
+import { isRecognitionFont, pageTransform, pdfPoint, toViewport, type PageTransform, withoutSubsetTag } from '@monstera/shared';
 
 import type {
   ContentBounds,
@@ -190,7 +190,9 @@ function hex(colour: { readonly r: number; readonly g: number; readonly b: numbe
 
 /** The family PowerPoint knows a PDF base font name by. A subset prefix and a style suffix are not part of it. */
 export function typefaceOf(pdfName: string): string {
-  const base = pdfName.replace(/^[A-Z]{6}\+/u, '');
+  const base = withoutSubsetTag(pdfName);
+  // RECOGNISED WORDS are set in no font a reader has, so they take the Word export's default for them.
+  if (isRecognitionFont(base)) return 'Calibri';
   const family = base.split(/[-,]/u)[0] ?? base;
   const known: Readonly<Record<string, string>> = {
     Helvetica: 'Arial',

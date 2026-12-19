@@ -308,7 +308,7 @@ describe('LayersPanel', () => {
     );
     await settle();
     expect(broken.querySelector('.m-layers-empty')?.textContent).toBe(
-      'The layers could not be read.',
+      'Something went wrong in Monstera, so the layers aren’t shown. Try again',
     );
   });
 

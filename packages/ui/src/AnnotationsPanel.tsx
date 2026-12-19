@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react';
 import type { AnnotationKindName, ContractClient } from '@monstera/contract';
 import type { DocId, DocVersion, MessageKey } from '@monstera/shared';
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useReducer, useState } from 'react';
 
 import {
   ANNOTATIONS_EMPTY,
@@ -37,6 +37,7 @@ import { pdfjsPageOf } from './pageNumbering.js';
 import { IconButton } from './primitives/IconButton.js';
 import { ICONS } from './primitives/icons.js';
 import { ListCard } from './primitives/ListCard.js';
+import { ReadProblem } from './ReadProblem.js';
 import { readWholeList } from './readWholeList.js';
 
 /**
@@ -104,6 +105,7 @@ export function AnnotationsPanel({
 }): ReactElement | null {
   const { i18n } = useLingui();
   const [state, setState] = useState<PanelState>({ kind: 'idle' });
+  const [attempt, again] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
     if (docId === undefined || version === undefined) return;
@@ -138,7 +140,7 @@ export function AnnotationsPanel({
     return (): void => {
       cancelled = true;
     };
-  }, [client, docId, version]);
+  }, [client, docId, version, attempt]);
 
   // THE STATE CARRIES THE VERSION IT DESCRIBES, and this is where that is
   // spent — `LinksPanel`'s argument with a version instead of a page. Showing
@@ -151,7 +153,7 @@ export function AnnotationsPanel({
   return (
     <nav className="m-annotations-panel" aria-label={i18n._(ANNOTATIONS_LABEL)}>
       {state.kind === 'unavailable' ? (
-        <p className="m-annotations-empty">{i18n._(ANNOTATIONS_UNAVAILABLE)}</p>
+        <ReadProblem className="m-annotations-empty" message={ANNOTATIONS_UNAVAILABLE} onRetry={again} />
       ) : state.annotations.length === 0 ? (
         <p className="m-annotations-empty">{i18n._(ANNOTATIONS_EMPTY)}</p>
       ) : (

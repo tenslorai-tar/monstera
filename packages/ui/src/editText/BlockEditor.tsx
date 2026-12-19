@@ -44,7 +44,7 @@ import {
 } from '../textPlacement.js';
 import { type OpenedBlock, editOf } from './blockModel.js';
 import { type Placed, boxStyle } from './editing.js';
-import { type FaceKind, type RunFaces, drawnInPageFaces, editorFacesOf, faceCssOf, inkOfFaces } from './runFaces.js';
+import { type FaceKind, type RunFaces, drawnInPageFaces, editorFacesOf, faceCssOf, familyShownOf, inkOfFaces } from './runFaces.js';
 
 /**
  * One block open for editing, on the editor kit
@@ -395,6 +395,7 @@ export function BlockEditor({
         },
         fonts: fontsAtOpen,
         faces: editorFacesOf(faces),
+        familyOf: familyShownOf(faces),
       }),
     [store, fontsAtOpen, faces],
   );

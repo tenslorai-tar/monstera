@@ -563,10 +563,10 @@ const basePdfiumChannels = {
     // THE BYTE-IMAGE WIRE'S CODES, spelt out because this channel is not one of
     // the six and so does not get them from the factory. It reads an image, so
     // the file can be gone (`asset-missing`, ours) and the engine can refuse
-    // the call against those bytes — a document it cannot parse, or a page this
-    // one does not have. Both are `engine-refused`, because the axis a code
-    // separates is *is the host sick* and neither of them is.
-    ['no-such-session', 'asset-missing', 'engine-refused'],
+    // the call against those bytes. `edit-refused` is PDFium's own refusal, at the step it
+    // refused (`open`, `page`): the one failure here that is the document's, which the page
+    // then says of itself. `engine-refused` is anything else, and never the document's fault.
+    ['no-such-session', 'asset-missing', 'edit-refused', 'engine-refused'],
   ),
 
   /**

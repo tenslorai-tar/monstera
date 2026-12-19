@@ -6254,7 +6254,9 @@ export const channels = {
        */
       unpacked: z.literal(true).exactOptional(),
     }),
-    ['document-not-open', 'document-poisoned', 'engine-unavailable'],
+    // `page-unreadable` IS THE PAGE'S OWN FAILURE: the editing engine opened the document and refused this page. Every
+    // failure of Monstera's is `internal`, and the two are said differently: one blames the page, and only that one may.
+    ['document-not-open', 'document-poisoned', 'engine-unavailable', 'page-unreadable'],
   ),
 
   /**
@@ -6448,6 +6450,8 @@ export const channels = {
               candidates: z.array(faceChoiceSchema).max(MAX_FACE_CANDIDATES).readonly(),
               /** The colour the writer draws the font's words in, where they paint nothing over something that shows (ADR-0289). */
               ink: wordsInkSchema.exactOptional(),
+              /** The font's letters paint nothing (a recognition layer's), so a person is told `chosen` and never its name. */
+              unseen: z.literal(true).exactOptional(),
             }),
           )
           .max(MAX_BLOCK_FONTS)

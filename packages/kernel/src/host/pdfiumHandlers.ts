@@ -446,17 +446,13 @@ export function createPdfiumHandlers({
             markers: [...found.markers],
           },
         };
-      } catch {
-        // THE DOCUMENT'S FAULT rather than the host's — a page this document
-        // does not have, or one PDFium cannot load. It must not reach the
-        // supervisor as evidence of a sick host, because a rebuild-and-retry
+      } catch (error) {
+        // NOT EVIDENCE OF A SICK HOST, whichever it is: a rebuild-and-retry
         // loop driven by a request that will never succeed is the runaway
-        // Decision 9a bounds.
-        //
-        // `engine-refused` and not a code of its own, for that same reason: the
-        // axis a code separates is *is the host sick*, and a second name for
-        // *no* would be two names for one decision.
-        return failed('engine-refused');
+        // Decision 9a bounds. PDFium refusing the document or the page crosses as
+        // its step, because that one is the DOCUMENT'S, and Edit text tells the
+        // person their page cannot be read only for it; anything else is ours.
+        return refusedBy(error);
       }
     },
 

@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react';
 import type { ContractClient } from '@monstera/contract';
 import type { DocId, DocVersion } from '@monstera/shared';
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useReducer, useState } from 'react';
 
 import {
   DESTINATIONS_EMPTY,
@@ -11,6 +11,7 @@ import {
   DESTINATION_UNRESOLVED,
 } from './messages/en.js';
 import { pdfjsPageOf } from './pageNumbering.js';
+import { ReadProblem } from './ReadProblem.js';
 import { readWholeList } from './readWholeList.js';
 
 /**
@@ -63,6 +64,7 @@ export function DestinationsPanel({
 }): ReactElement | null {
   const { i18n } = useLingui();
   const [state, setState] = useState<PanelState>({ kind: 'idle' });
+  const [attempt, again] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
     if (docId === undefined || version === undefined) return;
@@ -88,7 +90,7 @@ export function DestinationsPanel({
     return (): void => {
       cancelled = true;
     };
-  }, [client, docId, version]);
+  }, [client, docId, version, attempt]);
 
   // KEYED ON THE DOCUMENT, for the links panel's reason one axis over: an
   // outline held from the previous document would offer a reader headings from
@@ -98,7 +100,7 @@ export function DestinationsPanel({
   return (
     <nav className="m-destinations" aria-label={i18n._(DESTINATIONS_LABEL)}>
       {state.kind === 'unavailable' ? (
-        <p className="m-destinations-empty">{i18n._(DESTINATIONS_UNAVAILABLE)}</p>
+        <ReadProblem className="m-destinations-empty" message={DESTINATIONS_UNAVAILABLE} onRetry={again} />
       ) : state.destinations.length === 0 ? (
         <p className="m-destinations-empty">{i18n._(DESTINATIONS_EMPTY)}</p>
       ) : (

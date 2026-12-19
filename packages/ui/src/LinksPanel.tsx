@@ -7,7 +7,7 @@ import {
   type LinkOutline,
 } from '@monstera/contract';
 import type { DocId, DocVersion, MessageKey } from '@monstera/shared';
-import { Fragment, type ReactElement, useEffect, useState } from 'react';
+import { Fragment, type ReactElement, useEffect, useReducer, useState } from 'react';
 
 import {
   LINKS_EMPTY,
@@ -28,6 +28,7 @@ import { CustomColour } from './ColourChoice.js';
 import type { FollowedLink } from './LinkLayer.js';
 import { pdfjsPageOf } from './pageNumbering.js';
 import { ListCard } from './primitives/ListCard.js';
+import { ReadProblem } from './ReadProblem.js';
 import { readWholeList } from './readWholeList.js';
 import type { PageLinkOnPage } from './usePageLinks.js';
 
@@ -75,6 +76,7 @@ export function LinksPanel({
 }): ReactElement | null {
   const { i18n } = useLingui();
   const [state, setState] = useState<PanelState>({ kind: 'idle' });
+  const [attempt, again] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
     if (docId === undefined || page === undefined) return;
@@ -113,7 +115,7 @@ export function LinksPanel({
     return (): void => {
       cancelled = true;
     };
-  }, [client, docId, page, version]);
+  }, [client, docId, page, version, attempt]);
 
   // THE STATE CARRIES THE PAGE IT DESCRIBES, and this is where that is spent.
   //
@@ -132,7 +134,7 @@ export function LinksPanel({
           of it. */}
       <h3 className="m-panel-heading">{i18n._(LINKS_LABEL)}</h3>
       {state.kind === 'unavailable' ? (
-        <p className="m-links-empty">{i18n._(LINKS_UNAVAILABLE)}</p>
+        <ReadProblem className="m-links-empty" message={LINKS_UNAVAILABLE} onRetry={again} />
       ) : state.links.length === 0 ? (
         <p className="m-links-empty">{i18n._(LINKS_EMPTY)}</p>
       ) : (

@@ -40,6 +40,11 @@ export interface BlockFont {
    * (ADR-0289): what the writer draws their new words in, so the editor draws them in it too. Absent everywhere else.
    */
   readonly ink?: { readonly r: number; readonly g: number; readonly b: number };
+  /**
+   * A font whose letters paint nothing (`PageFont.paintsNothing`), a recognition layer's: no word a person sees is ever
+   * written in it, so the font a panel names for its words is `chosen`. Absent for every other font.
+   */
+  readonly unseen?: true;
 }
 
 export interface BlockFaces {

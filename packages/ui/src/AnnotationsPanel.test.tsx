@@ -221,9 +221,16 @@ describe('AnnotationsPanel', () => {
     expect(screen.getByText('This document has no annotations.')).toBeTruthy();
   });
 
-  it('says so when the ask was refused', async () => {
-    await panel([], { refuse: true });
-    expect(screen.getByText(/could not be read/u)).toBeTruthy();
+  it('says the failure is Monstera’s when the ask was refused, and *Try again* asks once more', async () => {
+    const { asked } = await panel([], { refuse: true });
+    const said = screen.getByText(/Something went wrong in Monstera/u).textContent;
+    // NEVER THE DOCUMENT'S FAULT: nothing here says the document could not be read.
+    expect(said).not.toMatch(/could not be read|not readable|damaged/u);
+    expect(asked).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle();
+    // THE CALL, because the sentence is the same before and after a retry that is refused again.
+    expect(asked).toHaveLength(2);
   });
 
   it('asks about the document rather than a page, which is what the panel lists', async () => {

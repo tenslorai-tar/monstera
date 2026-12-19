@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { I18nProvider } from '@lingui/react';
 import { asDocVersion } from '@monstera/shared';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { BlockCommit } from '../commands/documentCommands.js';
@@ -12,7 +12,7 @@ import { activateCatalogue, i18n } from '../i18n.js';
 import { EN, TEXT_EDIT_FORMS_DEEPER, TEXT_EDIT_FORMS_MORE, TEXT_EDIT_FORMS_UNNAMED, TEXT_EDIT_HELD, TEXT_EDIT_ROOM_TIP, TEXT_EDIT_TRUNCATED } from '../messages/en.js';
 import type { TextBlock } from '../textBlock.js';
 import type { PatchArea } from './AreaPatch.js';
-import type { PageBlocks } from './editing.js';
+import type { PageBlocks, PageUnread } from './editing.js';
 import { EditTextLayer, stackingOf } from './EditTextLayer.js';
 
 const STYLE = { size: 11, colour: { r: 0, g: 0, b: 0 }, serif: false, mono: false, italic: false, bold: false };
@@ -82,12 +82,13 @@ function layer(commit: (text: string, formatting: unknown) => Promise<BlockCommi
 }
 
 describe('a page whose text the read could not give', () => {
-  const noted = (unreadable: boolean, blocks: PageBlocks | undefined) =>
+  const noted = (unread: PageUnread | undefined, blocks: PageBlocks | undefined, onReadAgain: () => void = () => undefined) =>
     render(
       <I18nProvider i18n={i18n}>
         <EditTextLayer
           blocks={blocks}
-          unreadable={unreadable}
+          {...(unread === undefined ? {} : { unread })}
+          onReadAgain={onReadAgain}
           geometry={{ ...GEOMETRY, crop: [...GEOMETRY.crop] }}
           onCommit={() => Promise.resolve('written')}
           onLeave={() => undefined}
@@ -99,13 +100,26 @@ describe('a page whose text the read could not give', () => {
     ).container.textContent;
 
   it('says so in the owner’s words, and makes no claim about other pages', () => {
-    const said = noted(true, undefined);
+    const said = noted({ unread: 'page' }, undefined);
     expect(said).toContain('This page’s text is not readable, so it can’t be edited here.');
     expect(said).not.toContain('Other pages');
+    expect(said).not.toContain('Try again');
+  });
+
+  it('a failure of MONSTERA’S says it is Monstera’s, with its reference and a way to try again, and never blames the page', () => {
+    let read = 0;
+    const said = noted({ unread: 'monstera', incident: 'incident-page' }, undefined, () => {
+      read += 1;
+    });
+    expect(said).toContain('Something went wrong in Monstera');
+    expect(said).toContain('Reference: incident-page');
+    expect(said).not.toContain('not readable');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(read).toBe(1);
   });
 
   it('CONTROL: a page that was read says nothing of the kind', () => {
-    expect(noted(false, BLOCKS)).not.toContain('not readable');
+    expect(noted(undefined, BLOCKS)).not.toMatch(/not readable|went wrong/u);
   });
 });
 

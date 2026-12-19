@@ -1,10 +1,11 @@
 import { useLingui } from '@lingui/react';
 import type { ContractClient } from '@monstera/contract';
 import type { DocId, DocVersion } from '@monstera/shared';
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useReducer, useState } from 'react';
 
 import { LAYERS_EMPTY, LAYERS_LABEL, LAYERS_TRUNCATED, LAYERS_UNAVAILABLE } from './messages/en.js';
 import { ListCard } from './primitives/ListCard.js';
+import { ReadProblem } from './ReadProblem.js';
 import { readWholeList } from './readWholeList.js';
 
 /**
@@ -54,6 +55,7 @@ export function LayersPanel({
 }): ReactElement | null {
   const { i18n } = useLingui();
   const [state, setState] = useState<PanelState>({ kind: 'idle' });
+  const [attempt, again] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
     if (docId === undefined || version === undefined) return;
@@ -80,7 +82,7 @@ export function LayersPanel({
     return (): void => {
       cancelled = true;
     };
-  }, [client, docId, version]);
+  }, [client, docId, version, attempt]);
 
   // KEYED ON THE DOCUMENT, for the destinations panel's reason: layers held
   // from a closed document are indistinguishable from the current one's, and
@@ -91,7 +93,7 @@ export function LayersPanel({
   return (
     <section className="m-layers" aria-label={i18n._(LAYERS_LABEL)}>
       {state.kind === 'unavailable' ? (
-        <p className="m-layers-empty">{i18n._(LAYERS_UNAVAILABLE)}</p>
+        <ReadProblem className="m-layers-empty" message={LAYERS_UNAVAILABLE} onRetry={again} />
       ) : state.layers.length === 0 ? (
         <p className="m-layers-empty">{i18n._(LAYERS_EMPTY)}</p>
       ) : (

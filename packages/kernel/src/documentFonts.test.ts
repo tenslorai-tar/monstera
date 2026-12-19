@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { readDocumentFonts } from './documentFonts.js';
 import { mupdfWriter } from './mupdfWriter.js';
+import { glyphlessFont } from './ocrTextLayer.js';
 
 /**
  * *In this document* lists the WHOLE document's fonts (the owner's B2.8).
@@ -53,6 +54,21 @@ describe('readDocumentFonts', () => {
         { name: 'ABCDEF+Lato-Regular', partial: true },
       ]);
       expect(truncated).toBe(false);
+    } finally {
+      await mupdfWriter.close(session);
+    }
+  });
+
+  it('leaves out a RECOGNITION LAYER’S font, Monstera’s and another tool’s, and keeps the page’s own beside them', async () => {
+    const document = await PDFDocument.create();
+    const page = document.addPage([200, 200]);
+    const context = document.context;
+    const other = context.register(context.obj({ Type: 'Font', Subtype: 'Type0', BaseFont: PDFName.of('GlyphLessFont') }));
+    const real = context.register(context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: PDFName.of('Helvetica') }));
+    page.node.set(PDFName.of('Resources'), context.obj({ Font: context.obj({ O1: glyphlessFont(document), O2: other, F1: real }) }));
+    const session = await mupdfWriter.open(await document.save({ useObjectStreams: false }));
+    try {
+      expect((await readDocumentFonts(session)).fonts).toEqual([{ name: 'Helvetica', partial: false }]);
     } finally {
       await mupdfWriter.close(session);
     }

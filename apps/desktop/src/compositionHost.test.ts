@@ -2489,6 +2489,26 @@ describe('the composition root, EDIT TEXT’S READ of a page drawing many form p
     expect(words).toHaveLength(2);
   });
 
+  it('a RECOGNISED run crosses with no font name, and a real font’s beside it with its own', async () => {
+    const run = (index: number, font: string, bottom: number) => {
+      const base = answerFor(0).runs[0];
+      if (base === undefined) throw new Error('unreachable');
+      return { ...base, index, last: index, text: `set in ${font}`, bottom, top: bottom + 10, style: { ...base.style, font } };
+    };
+    const inner = textRunsPeer();
+    const peer: FakePeer = (channel, params) =>
+      channel === 'engine/text-runs'
+        ? { ok: true, value: { ...answerFor(0), runs: [run(0, 'MonsteraGlyphless', 100), run(1, 'GlyphLessFont', 300), run(2, 'Helvetica', 500)] } }
+        : inner.peer(channel, params);
+    const read = await readThrough({ ...inner, peer }, []);
+    const fonts = new Map(read.blocks.flatMap((block) => block.lines.flatMap((line) => line.runs.map((each) => [each.text, each.style.font] as const))));
+    expect([...fonts].sort()).toStrictEqual([
+      ['set in GlyphLessFont', undefined],
+      ['set in Helvetica', 'Helvetica'],
+      ['set in MonsteraGlyphless', undefined],
+    ]);
+  });
+
   it('a page of 200 placements is read in one call', async () => {
     const two: readonly FormPath[] = Array.from({ length: 200 }, (_, at) => [{ name: `Fm${String(at)}`, occurrence: 0 }]);
     const pdfium = textRunsPeer();

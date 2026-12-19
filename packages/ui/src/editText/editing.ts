@@ -22,14 +22,21 @@ export interface PageBlocks extends BlocksRead {
   readonly unaddressable: number;
 }
 
+/**
+ * A page whose blocks were not read, and whose failure it was. `page` is the page's own: the editing engine refused it,
+ * and asking again answers the same. `monstera` is ours — an engine that ended, an answer this build refused — and the
+ * page says so, with *Try again* and the incident it was recorded under. Only the first may blame the page.
+ */
+export type PageUnread = { readonly unread: 'page' } | { readonly unread: 'monstera'; readonly incident: string | undefined };
+
 /** What the mode hands each page: where blocks come from and where an edit goes. */
 export interface TextEditing {
   /** Which of the page list's two modes this is (ADR-0153 Decision 1). */
   readonly mode: 'text';
   /** The document version on screen; a new one is a new read. */
   readonly version: DocVersion;
-  /** Reads one page's blocks, or `undefined` where the read was refused. */
-  readonly read: (page: number) => Promise<PageBlocks | undefined>;
+  /** Reads one page's blocks; `undefined` where the DOCUMENT refused the read, which the mode has said and ended for. */
+  readonly read: (page: number) => Promise<PageBlocks | PageUnread | undefined>;
   readonly onCommit: (page: number, block: TextBlock, text: string, read: PageBlocksRead, formatting?: BlockFormatting) => Promise<BlockCommit>;
   /** What the writer does with a new word in each of one block's fonts, the read on open (ADR-0271 section 5). */
   readonly blockFaces: (page: number, block: TextBlock, read: BlocksRead) => Promise<BlockFaces>;

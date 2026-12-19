@@ -1686,6 +1686,8 @@ export const TEXT_EDIT_BLOCK_LABEL = messageKey('surface.text-edit.block');
 export const TEXT_EDIT_EDITOR_LABEL = messageKey('surface.text-edit.editor');
 export const TEXT_EDIT_NONE = messageKey('surface.text-edit.none');
 export const TEXT_EDIT_UNREADABLE = messageKey('surface.text-edit.unreadable');
+export const TEXT_EDIT_READ_FAILED = messageKey('surface.text-edit.read-failed');
+export const OBJECT_EDIT_READ_FAILED = messageKey('toast.object-edit-read-failed');
 export const TEXT_EDIT_TRUNCATED = messageKey('surface.text-edit.truncated');
 export const TEXT_EDIT_FORMS_DEEPER = messageKey('surface.text-edit.forms-deeper');
 export const TEXT_EDIT_FORMS_MORE = messageKey('surface.text-edit.forms-more');
@@ -4122,7 +4124,7 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [SPELLING_READING]: 'Checking page {checked} of {count}',
   [SPELLING_STOP]: 'Stop',
   [SPELLING_UNAVAILABLE]: 'The spelling dictionary could not be loaded, so nothing was checked.',
-  [SPELLING_REFUSED]: 'The document could not be read, so its spelling was not checked.',
+  [SPELLING_REFUSED]: 'Something went wrong in Monstera, so the spelling was not checked. Try again.',
   // SAID OUT LOUD. A panel that showed nothing is indistinguishable from a check that never ran, and *found nothing*
   // is the answer a reader was hoping for, which is exactly when it needs stating rather than implying.
   [SPELLING_CLEAN]: 'No misspellings found.',
@@ -4358,7 +4360,8 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [PALETTE_TITLE]: 'Command palette',
   [DESTINATIONS_LABEL]: 'Outline',
   [DESTINATIONS_EMPTY]: 'This document has no outline.',
-  [DESTINATIONS_UNAVAILABLE]: 'The outline could not be read.',
+  // A LIST MONSTERA FAILED TO READ is Monstera's failure and said as one, with *Try again* beside it (`ReadProblem`).
+  [DESTINATIONS_UNAVAILABLE]: 'Something went wrong in Monstera, so the outline isn’t shown.',
   [DESTINATIONS_TRUNCATED]: 'This outline carries more entries than can be read, so the rest are not listed.',
   [DESTINATION_UNRESOLVED]: '{title} (goes nowhere)',
   [FIND_CASE_SENSITIVE]: 'Match case',
@@ -4568,11 +4571,11 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [RECOVER_LABEL]: 'Reopen {name}',
   [LAYERS_LABEL]: 'Layers',
   [LAYERS_EMPTY]: 'This document has no layers.',
-  [LAYERS_UNAVAILABLE]: 'The layers could not be read.',
+  [LAYERS_UNAVAILABLE]: 'Something went wrong in Monstera, so the layers aren’t shown.',
   [LAYERS_TRUNCATED]: 'This document carries more layers than can be read, so the rest are not listed.',
   [LINKS_LABEL]: 'Links on this page',
   [LINKS_EMPTY]: 'This page has no links.',
-  [LINKS_UNAVAILABLE]: 'The links on this page could not be read.',
+  [LINKS_UNAVAILABLE]: 'Something went wrong in Monstera, so this page’s links aren’t shown.',
   [LINKS_TRUNCATED]: 'This page carries more links than can be read, so the rest are not listed.',
   [LINKS_TO_PAGE]: 'Go to page {page}',
   [LINKS_EXTERNAL]: 'Opens {uri}',
@@ -4585,7 +4588,7 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [LINKS_OUTLINE_OTHER]: 'As the document has it',
   [ANNOTATIONS_LABEL]: 'Annotations in this document',
   [ANNOTATIONS_EMPTY]: 'This document has no annotations.',
-  [ANNOTATIONS_UNAVAILABLE]: 'The annotations in this document could not be read.',
+  [ANNOTATIONS_UNAVAILABLE]: 'Something went wrong in Monstera, so the annotations aren’t shown.',
   // NAMES THE BOUND rather than saying "and more". A reader deciding whether
   // the list is complete needs the number, and a panel headed *the annotations
   // in this document* that quietly showed some of them is the display-only sin
@@ -4598,7 +4601,7 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [ANNOTATIONS_ROW]: '{kind} on page {page}',
   [FORMS_LABEL]: 'Form fields in this document',
   [FORMS_EMPTY]: 'This document has no form fields.',
-  [FORMS_UNAVAILABLE]: 'The form fields in this document could not be read.',
+  [FORMS_UNAVAILABLE]: 'Something went wrong in Monstera, so the form fields aren’t shown.',
   [FORMS_TRUNCATED]: 'This document carries more form fields than can be read, so the rest are not listed.',
   [FORMS_SEARCH]: 'Search fields',
   [FORMS_PAGE]: 'Page {page}',
@@ -4784,6 +4787,9 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [TEXT_EDIT_EDITOR_LABEL]: 'Text being edited. Press Esc when you are done.',
   [TEXT_EDIT_NONE]: 'This page has no text that can be edited.',
   [TEXT_EDIT_UNREADABLE]: 'This page’s text is not readable, so it can’t be edited here.',
+  [TEXT_EDIT_READ_FAILED]: 'Something went wrong in Monstera, so this page’s text can’t be edited yet. Your file is not changed.',
+  [OBJECT_EDIT_READ_FAILED]:
+    'Something went wrong in Monstera, so the pictures and shapes can’t be selected. Choose Edit object to try again.',
   [TEXT_EDIT_TRUNCATED]: 'This page has more text than can be outlined at once; some of it is not outlined.',
   [TEXT_EDIT_FORMS_DEEPER]: 'Some text on this page is placed too many layers deep to outline, so it is not outlined.',
   [TEXT_EDIT_FORMS_MORE]: 'This page repeats its drawings more often than can be outlined at once, so some of its text is not outlined.',
@@ -4947,7 +4953,7 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [LINK_FOLLOW_GONE]: 'That link is no longer on the page.',
   [LINK_FOLLOW_TOO_LONG]: 'This link’s address is too long to open as written, so it was not opened.',
   [LINK_FOLLOW_NOT_OPENED]: 'Windows has no program to open this link with.',
-  [LINK_FOLLOW_UNAVAILABLE]: 'The link could not be opened, because the document could not be read just now.',
+  [LINK_FOLLOW_UNAVAILABLE]: 'Something went wrong in Monstera, so the link was not opened. Click it again.',
   [LINK_ADDED]: 'Link added.',
   [LINK_PROPERTIES_HEADING]: 'Link',
   [LINK_PROPERTIES_GOES_TO]: 'Goes to',
@@ -5014,7 +5020,7 @@ export const EN: Readonly<Record<MessageKey, string>> = {
     'The form is too long to put in an email message, so your mail app opened an empty one. Save the form data, then attach the file to the message.',
   [BUTTON_SUBMIT_NOT_OPENED]: 'No mail app opened, so the form was not sent.',
   [BUTTON_SUBMIT_UNREPRESENTABLE]: 'The form holds a character XFDF cannot carry, so it was not sent.',
-  [BUTTON_SUBMIT_UNAVAILABLE]: 'The form was not sent, because the document could not be read just now.',
+  [BUTTON_SUBMIT_UNAVAILABLE]: 'Something went wrong in Monstera, so the form was not sent. Press the button again.',
   [FORM_FIELD_PRESS]: 'Press {name}',
   [FORM_FIELD_SIGN]: 'Sign {name}',
   [FORM_SIGN_OFFER]: 'Sign this field',
@@ -6742,7 +6748,7 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [PAGE_BARCODES_FOUND]: '{count, plural, one {One barcode on page {page}.} other {# barcodes on page {page}.}}',
   [PAGE_BARCODES_NONE]: 'No barcodes were found on page {page}.',
   [PAGE_BARCODES_TRUNCATED]: 'This page has more barcodes than can be listed. Only the first ones are shown.',
-  [PAGE_BARCODES_REFUSED]: 'The barcodes on page {page} could not be read. The document may be busy or no longer open.',
+  [PAGE_BARCODES_REFUSED]: 'Something went wrong in Monstera, so the barcodes on page {page} were not read. Close this window and try again.',
   [PAGE_BARCODES_TYPE]: 'Type',
   [PAGE_BARCODES_CONTENT]: 'What it says',
   [PAGE_BARCODES_PAGE]: 'Page',
@@ -7745,13 +7751,13 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [SAVE_WRITE_DISK_FULL]:
     'There is not enough room on the disk to save this file. Free some space and save again. Save a copy… can keep your changes on another disk.',
   [SAVE_LAYOUT_UNAVAILABLE]: 'Text with layout needs a component that is not installed with this copy of Monstera. Export text… still works.',
-  [SAVE_LAYOUT_FAILED]: 'The text could not be read with its layout from this document, so no file was written. Export text… may still work.',
+  [SAVE_LAYOUT_FAILED]: 'Monstera could not read the text with its layout, so no file was written. Export text… may still work.',
   [SAVE_NO_TABLES]: 'No tables with ruled lines were found in this document, so no file was written.',
   [SAVE_PDFA_UNAVAILABLE]: 'PDF/A export needs a component that is not installed with this copy of Monstera, so no file was written.',
-  [SAVE_PDFA_FAILED]: 'This document could not be converted to PDF/A, so no file was written. Save a copy… still works.',
+  [SAVE_PDFA_FAILED]: 'Monstera could not convert this document to PDF/A, so no file was written. Save a copy… still works.',
   [SAVE_CURVES_UNAVAILABLE]:
     'Converting text to curves needs a component that is not installed with this copy of Monstera, so no file was written.',
-  [SAVE_CURVES_FAILED]: 'This document could not be converted to curves, so no file was written. Save a copy… still works.',
+  [SAVE_CURVES_FAILED]: 'Monstera could not convert this document’s text to curves, so no file was written. Save a copy… still works.',
   [SAVE_OPTIMIZE_UNAVAILABLE]: 'Saving a smaller copy needs a component that is not installed with this copy of Monstera, so no file was written.',
   [SAVE_OPTIMIZE_UNREADABLE]: 'This document could not be read to make a smaller copy — a password-protected document is one reason — so no file was written.',
   [SAVE_OPTIMIZE_CHANGED]: 'The document changed after its size was checked, so no file was written. Check the size again.',

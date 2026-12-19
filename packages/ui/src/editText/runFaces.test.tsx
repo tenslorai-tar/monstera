@@ -14,6 +14,7 @@ import {
   drawnInPageFaces,
   editorFacesOf,
   faceCssOf,
+  familyShownOf,
   inkOfFaces,
   runFacesOf,
   useRunFaces,
@@ -166,6 +167,29 @@ describe('the faces an open block is drawn in', () => {
     expect(faceCssOf(runFacesOf(BLOCK, NONE), BLOCK, 'mono')(chosen)).toBe('var(--m-face-mono)');
     // CONTROL: a run the page says is sans stays sans whatever the setting says, so the cases above are the setting's.
     expect(faceCssOf(runFacesOf(BLOCK, NONE), BLOCK, 'serif')(styleOfRun(1))).toBe('var(--m-face-sans)');
+  });
+
+  it('a family is shown by its name; a recognised word’s is the face an edit writes; an unnamed font’s is none', () => {
+    const [carried, drawn] = READ.faces.fonts as [BlockFontRead, BlockFontRead];
+    const scan: TextBlock = {
+      ...BLOCK,
+      lines: [
+        {
+          ...BLOCK.lines[0],
+          runs: [
+            { index: 1, text: 'words', style: { ...STYLE, font: 'ABCDEF+Calibri' } },
+            { index: 4, text: 'scanned', style: STYLE },
+          ],
+        } as TextBlock['lines'][number],
+      ],
+    };
+    const recognised = runFacesOf(scan, { ...READ, faces: { ...READ.faces, fonts: [carried, { ...drawn, unseen: true }] } });
+    expect(familyShownOf(recognised)('ABCDEF+Calibri')).toBe('ABCDEF+Calibri');
+    expect(familyShownOf(recognised)('run:4')).toBe('Arimo');
+    // CONTROL: the same unnamed run in a font that does paint is *As on the page*, never its key and never the chain's.
+    expect(familyShownOf(runFacesOf(scan, READ))('run:4')).toBeUndefined();
+    expect(familyShownOf(recognised)('kind:sans')).toBeUndefined();
+    expect(familyShownOf(recognised)('Georgia')).toBe('Georgia');
   });
 
   it('offers the read’s faces to the picker by the face key, Monstera’s choice named', () => {

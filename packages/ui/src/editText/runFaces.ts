@@ -143,6 +143,19 @@ export function editorFacesOf(faces: RunFaces): (face: string) => EditorFaces | 
   };
 }
 
+/**
+ * The family a person is told words in `face` are in (`OpenEditor.familyOf`). Words over a scan are in a recognition
+ * layer's font, which holds no letters: an edit writes them in the chain's face, so THAT is the font they are in as far
+ * as anybody can see. A face that names no family — a run whose font the page leaves unnamed, a kind — names none.
+ */
+export function familyShownOf(faces: RunFaces): (face: string) => string | undefined {
+  return (face) => {
+    const read = faces.fonts.get(face);
+    if (read?.unseen === true) return read.chosen?.family;
+    return isPageOnlyFace(face) ? undefined : face;
+  };
+}
+
 /** A family name as CSS names it: quoted, since a family's name may hold a digit, which an unquoted name may not. */
 const quoted = (family: string): string => `"${family.replaceAll('"', '')}"`;
 

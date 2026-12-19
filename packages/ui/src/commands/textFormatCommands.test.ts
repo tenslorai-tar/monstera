@@ -38,6 +38,7 @@ function openOver() {
     held: () => false,
     putBack: () => undefined,
     fonts: [],
+    familyOf: (face) => face,
   });
   return { store, unregister };
 }

@@ -9,6 +9,9 @@ import { bindEditFaces, bindEditFolders } from './editFaces.js';
 import { mupdfWriter, withDocument } from './mupdfWriter.js';
 import { editOperators, pageFontsAsRead } from './operatorEdit.js';
 import { pageContentStreams } from './pageContent.js';
+import { isRecognitionFont } from '@monstera/shared';
+import type { RecognisedLine } from './ocrRecognise.js';
+import { glyphlessFont, writeRecognisedText } from './ocrTextLayer.js';
 import { loadStandardFonts, pageFonts } from './pageFonts.js';
 import { OperatorFaceSet } from './operatorFaces.js';
 import { editFaces } from './editFaces.js';
@@ -90,6 +93,33 @@ describe('the read on open: what the writer does with a new word in each of a bl
       }
     } finally {
       await mupdfWriter.close(session);
+    }
+  });
+
+  it('says a RECOGNISED line’s font is unseen, so a panel names the face an edit writes and never the layer’s own', async () => {
+    const recognised = await PDFDocument.create({ updateMetadata: false });
+    const page = recognised.addPage([300, 200]);
+    const box = [40, 145, 80, 155] as const;
+    const lines: RecognisedLine[] = [{ text: 'seeds', box, words: [{ text: 'seeds', box, confidence: 90 }] }];
+    expect(writeRecognisedText(page, glyphlessFont(recognised), lines)).toBeGreaterThan(0);
+    const session = await mupdfWriter.open(await recognised.save({ useObjectStreams: false }));
+    try {
+      const content = await withDocument(session, (document) => joinedContent(pageContentStreams(document.findPage(0))));
+      const [font] = (await readBlockFaces(session, { page: 0 }, blockFaceRunsOf(runsOf(content), [0]))).fonts;
+      expect(font?.unseen).toBe(true);
+      expect(font?.chosen?.family).toMatch(/\w/u);
+      expect(isRecognitionFont(font?.chosen?.family ?? '')).toBe(false);
+    } finally {
+      await mupdfWriter.close(session);
+    }
+    // CONTROL: a page's real font is not, so the flag is the layer's and not every answer's.
+    const real = await mupdfWriter.open(await fixture());
+    try {
+      const content = await withDocument(real, (document) => joinedContent(pageContentStreams(document.findPage(0))));
+      const { fonts } = await readBlockFaces(real, { page: 0 }, blockFaceRunsOf(runsOf(content), [0, 1]));
+      for (const each of fonts) expect(each).not.toHaveProperty('unseen');
+    } finally {
+      await mupdfWriter.close(real);
     }
   });
 
