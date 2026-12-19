@@ -271,6 +271,25 @@ export const SCAN_TABLE = [
 ];
 
 /**
+ * The scanned-bullet proof's modules: the recognition and the shape reader in it, the layer writer, and the two readers a
+ * person meets the result through, the Word export's and Edit text's.
+ *
+ * @type {BuildEdge[]}
+ */
+export const SCAN_BULLETS = [
+  ['packages/kernel/src/ocrRecognise.ts', 'packages/kernel/dist/ocrRecognise.js', 'tsc'],
+  ['packages/kernel/src/listMarkers.ts', 'packages/kernel/dist/listMarkers.js', 'tsc'],
+  ['packages/kernel/src/ocrTextLayer.ts', 'packages/kernel/dist/ocrTextLayer.js', 'tsc'],
+  ['packages/kernel/src/wordPictures.ts', 'packages/kernel/dist/wordPictures.js', 'tsc'],
+  ['packages/kernel/src/textLines.ts', 'packages/kernel/dist/textLines.js', 'tsc'],
+  ['packages/kernel/src/pdfiumFfi.ts', 'packages/kernel/dist/pdfiumFfi.js', 'tsc'],
+  ['packages/kernel/src/mupdfWriter.ts', 'packages/kernel/dist/mupdfWriter.js', 'tsc'],
+  ['packages/kernel/src/mupdfRaw.ts', 'packages/kernel/dist/mupdfRaw.js', 'tsc'],
+  ['packages/shared/src/listEntry.ts', 'packages/shared/dist/listEntry.js', 'tsc'],
+  ['packages/shared/src/index.ts', 'packages/shared/dist/index.js', 'tsc'],
+];
+
+/**
  * The application's form of invariant 9's download rule.
  *
  * One module, and it is the only one that matters: `proof:verifieddownload`
@@ -751,6 +770,8 @@ export const ARTEFACT_EDGES = {
   'proof:ocrrecognise': OCR_RECOGNISE,
   // ADR-0233's scanned table, read with real recognition. Registered with its entry.
   'proof:scantable': SCAN_TABLE,
+  // A bulleted scan, read with real recognition (2026-12-19). Registered with its entry.
+  'proof:scanbullets': SCAN_BULLETS,
   // THE EIGHTH, and the first found by READING the scan rather than by the scan:
   // it imports the bare specifier `@monstera/kernel`, which resolves to `dist`
   // through the exports map, where `IMPORTS_A_BUILD` looks for a `/dist/` path.

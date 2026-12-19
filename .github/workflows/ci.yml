@@ -630,6 +630,11 @@ jobs:
       - name: Prove a recognised scan's ruled table is read cell by cell
         run: node scripts/ci/annotate.mjs scripts/proofs/scanTable.proof.mjs
 
+      # A bulleted scan, recognised by the same engine: no model holds a bullet,
+      # so each is read from its shape, and a line that begins with "e" keeps it.
+      - name: Prove a scanned list's bullets are read as bullets
+        run: node scripts/ci/annotate.mjs scripts/proofs/scanBullets.proof.mjs
+
       # E2's accuracy score. The corpus is not here, so what runs on the Windows
       # leg is the pair of controls — a constructed page both engines must agree
       # on completely, and two resolution cases proving the scorer can report a

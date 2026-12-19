@@ -8,7 +8,7 @@
  * A bullet need not be followed by a space, but must be followed by something: a line that is a bullet alone is the
  * marker of an item whose words are another run, and has no words of its own to begin.
  */
-export const LIST_ENTRY = /^(?:[•◦▪▫‣⁃●○■□](?!\s*$)|(?:[–—*-]|\(?(?:\d{1,3}|[a-z])[.)])\s)/u;
+export const LIST_ENTRY = /^(?:[•◦▪▫‣⁃●○■□◆◇](?!\s*$)|(?:[–—*-]|\(?(?:\d{1,3}|[a-z])[.)])\s)/u;
 
 /** Where a list entry's own words begin in a line's text. */
 export interface ListEntry {

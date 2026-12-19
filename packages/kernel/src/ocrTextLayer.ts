@@ -4,7 +4,10 @@ import {
   type PDFDocument,
   PDFHexString,
   PDFName,
+  PDFNumber,
   type PDFObject,
+  PDFOperator,
+  PDFOperatorNames,
   type PDFPage,
   PDFRawStream,
   type PDFRef,
@@ -24,7 +27,7 @@ import {
 } from '@cantoo/pdf-lib';
 
 import type { CommandOfKind } from '@monstera/contract';
-import { snapRotation } from '@monstera/shared';
+import { LIST_ENTRY, snapRotation } from '@monstera/shared';
 
 import type { CaptureResult } from './commandLog.js';
 import { GLYPHLESS_FONT_NAME } from './glyphlessFontName.js';
@@ -531,7 +534,7 @@ export function writeRecognisedText(
   const lineSizes = new Map(
     lines.map((line) => [line, typeSizeOfWords(line.words.map((word) => ({ text: word.text, height: heightOf(word.box) })))] as const),
   );
-  for (const run of runs) {
+  for (const [at, run] of runs.entries()) {
     // THE RUN'S DISPLAY WIDTH, the box's other side on a quarter-turned page.
     const across = turn.turned ? run.box[3] - run.box[1] : run.box[2] - run.box[0];
     const lineSize = run.line === undefined ? null : (lineSizes.get(run.line) ?? null);
@@ -542,7 +545,15 @@ export function writeRecognisedText(
     const rise = lineSize === null ? GLYPHLESS_DESCENT * size : fallsBelow(run.text) ? LATIN_DESCENT_EM * size : 0;
     const x = run.box[originX] + c * rise;
     const y = run.box[originY] + d * rise;
-    const squeeze = (across / (advancingCodes(run.text) * size)) * 100;
+    const next = run.spaceAfter === true ? runs[at + 1] : undefined;
+    // HOW FAR ALONG THE LINE THE NEXT WORD STARTS, from this one's start: the text direction is the matrix's first column.
+    const toNext =
+      next === undefined ? undefined : a * (next.box[originX] - run.box[originX]) + b * (next.box[originY] - run.box[originY]);
+    // A LIST'S MARKER REACHES THE WORDS IT BEGINS: written with its space as one piece that ends where they start. A bullet
+    // is set a tab stop from its words, and a reader takes so wide a gap for the end of a line, so the Word export put the
+    // bullet in a paragraph of its own and Edit text offered it as a block apart from its item.
+    const marker = toNext !== undefined && toNext > across && runs[at - 1]?.line !== run.line && LIST_ENTRY.test(`${run.text} x`);
+    const squeeze = (marker ? toNext / ((advancingCodes(run.text) + 1) * size) : across / (advancingCodes(run.text) * size)) * 100;
     operators.push(
       setFontAndSize(name, size),
       setCharacterSqueeze(squeeze),
@@ -551,8 +562,26 @@ export function writeRecognisedText(
       // and the boxes this is given are absolute, so translating them into
       // offsets is arithmetic with nothing to check it against.
       setTextMatrix(a, b, c, d, x, y),
-      showText(PDFHexString.of(codesOf(run.text))),
     );
+    if (marker) {
+      operators.push(showText(PDFHexString.of(`${codesOf(run.text)}${SPACE_CODE}`)));
+      continue;
+    }
+    if (run.text.length === 1) {
+      // ONE CHARACTER IS SHOWN WITH ITS SPACE IN THE SAME PIECE, or PDFium leaves it out of the page's text. It measures a
+      // piece by its glyphs' boxes, which this font has none of, and by how far apart its characters stand, which one
+      // character cannot say: measured 2026-12-19, a lone `•`, `—`, `€` or `“` answered nothing, where two of any of them
+      // did (a lone `e` is kept only because the font PDFium stands in for this one has a glyph at that number). The space
+      // is drawn back so that it ends where the next word starts, and inside the character where there is no next word.
+      const space = toNext === undefined ? across / 2 : Math.min(across, Math.max(across / 4, toNext - across));
+      const pieces = PDFArray.withContext(page.doc.context);
+      pieces.push(PDFHexString.of(codesOf(run.text)));
+      pieces.push(PDFNumber.of(GLYPH_ADVANCE * (1 - space / across)));
+      pieces.push(PDFHexString.of(SPACE_CODE));
+      operators.push(PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [pieces]));
+      continue;
+    }
+    operators.push(showText(PDFHexString.of(codesOf(run.text))));
     if (run.spaceAfter === true) {
       // THE SPACE sits at the word's end along the text direction (the matrix's first column) and is squeezed to a hundredth
       // of its width, so it takes no room from the next word and moves nothing else; only the character is there.
