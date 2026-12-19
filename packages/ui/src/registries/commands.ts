@@ -62,6 +62,14 @@ export interface CommandContext {
    */
   readonly page: number | undefined;
   /**
+   * The redaction mark a right press landed on, in the menu that press opened and nowhere else: its page, its place in
+   * the walk and the version that walk was read at.
+   *
+   * IN THE CONTEXT, as the page right-clicked is, because the menu's commands act on what was pressed and not on what
+   * happens to be selected: a burn-in of *this* mark with another one selected would remove the wrong thing for good.
+   */
+  readonly pressedMark?: { readonly page: number; readonly index: number; readonly version: DocVersion } | undefined;
+  /**
    * How many pages the document has, or `undefined` with no document.
    *
    * **The parser's count, not the view model's** — the same correction the

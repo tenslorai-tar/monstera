@@ -50,9 +50,10 @@ export type StartScreenSlot = 'primary' | 'shortcut' | 'footer';
 
 /**
  * Where a context menu was opened. §7's five contexts; `object` is Edit object's selected object (ADR-0153), and `field`
- * the fields *Edit fields* has selected (ADR-0226 Decision 7).
+ * the fields *Edit fields* has selected (ADR-0226 Decision 7). `mark` is the redaction mark the right press landed on,
+ * selected or not (`CommandContext.pressedMark`).
  */
-export type MenuContext = 'page' | 'annotation' | 'selection' | 'tab' | 'object' | 'field';
+export type MenuContext = 'page' | 'annotation' | 'selection' | 'tab' | 'object' | 'field' | 'mark';
 
 /** How a ribbon placement is drawn (ADR-0194). */
 export type RibbonSize = 'large' | 'small' | 'icon';

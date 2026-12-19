@@ -196,7 +196,86 @@ export async function walkPictureWatermark(walk) {
   });
 }
 
+/**
+ * One redaction mark of two applied from its own menu: the two overlap, so a burn-in that took every mark it touched
+ * would take the second line as well.
+ *
+ * @param {Walk} walk
+ */
+export async function walkOneRedaction(walk) {
+  const { page, output, open, command, step } = walk;
+  const original = join(output, 'input-one-redaction.pdf');
+  const saved = join(output, 'one-redaction-applied.pdf');
+  const made = await PDFDocument.create();
+  const font = await made.embedFont(StandardFonts.Helvetica);
+  const sheet = made.addPage([400, 560]);
+  sheet.drawText('Account ALPHA7731 closed', { font, size: 16, x: 40, y: 460 });
+  sheet.drawText('Account BRAVO8842 open', { font, size: 16, x: 40, y: 430 });
+  sheet.drawText('This line is under no mark', { font, size: 16, x: 40, y: 300 });
+  made.setTitle('Accounts');
+  made.setAuthor('Author of the accounts');
+  writeFileSync(original, await made.save());
+
+  await step('ONE REDACTION: the first of two overlapping marks applied from its menu; saved, READ BACK its words gone and the other mark still a mark', async () => {
+    await open(original);
+    const canvas = page.locator('.m-page-list:visible canvas[data-page-canvas="0"]');
+    const box = await canvas.boundingBox();
+    if (box === null) throw new Error('page 1 is not drawn');
+    const scale = box.width / 400;
+    /** @param {number} x @param {number} y */
+    const at = (x, y) => ({ x: box.x + x * scale, y: box.y + (560 - y) * scale });
+    /** @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 */
+    const mark = async (x0, y0, x1, y1) => {
+      const [from, to] = [at(x0, y0), at(x1, y1)];
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(800);
+    };
+    // THE TOOL STAYS ON for the second mark, as it does for a hand.
+    await command('Mark an area for redaction');
+    await mark(34, 480, 250, 448);
+    // FROM INSIDE THE FIRST MARK'S LOWER EDGE, over the second line.
+    await mark(150, 452, 260, 424);
+    await expect(page.locator('[data-annotation-kind="redact"]')).toHaveCount(2, { timeout: 30_000 });
+    // THE SECOND ONE SELECTED, AND THE FIRST PRESSED: the menu is the pressed one's.
+    await command('Select annotations');
+    const other = at(200, 432);
+    await page.mouse.click(other.x, other.y);
+    await page.waitForTimeout(800);
+    const press = at(60, 466);
+    await page.mouse.click(press.x, press.y, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Apply this mark', exact: true }).click();
+    const window = page.getByRole('dialog', { name: 'Apply redactions', exact: true });
+    await expect(window).toContainText('Only the one mark you chose, on page 1, will be removed. The other mark stays a mark', { timeout: 30_000 });
+    await window.getByRole('button', { name: 'Apply this mark', exact: true }).click();
+    await expect(window).toHaveCount(0, { timeout: 30_000 });
+
+    await walk.saveTo(saved);
+    await command('Save a copy…');
+    // ONE MARK IS STILL A MARK, so the save asks about it, and it is left.
+    const pending = page.getByRole('dialog', { name: 'Redactions not applied', exact: true });
+    await expect(pending).toContainText('One part of this document is marked', { timeout: 30_000 });
+    await pending.getByRole('button', { name: 'Export without applying', exact: true }).click();
+    await expect.poll(() => existsSync(saved), { timeout: 30_000 }).toBe(true);
+
+    const words = (await savedWords(saved))[0] ?? '';
+    expect(words).not.toContain('ALPHA7731');
+    expect(words).toContain('BRAVO8842');
+    expect(words).toContain('under no mark');
+    const read = await PDFDocument.load(await readFile(saved), { updateMetadata: false });
+    const left = read.getPage(0).node.Annots()?.asArray().length ?? 0;
+    expect(left).toBe(1);
+    expect([read.getTitle(), read.getAuthor()]).toStrictEqual([undefined, undefined]);
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => page.locator('[data-text-layer="0"]:visible').innerText(), { timeout: 30_000 }).toContain('ALPHA7731');
+    return { words, marksLeft: left };
+  });
+}
+
 /** Every item's steps by the name `releaseItemsWalk.mjs` takes. @type {Readonly<Record<string, (walk: Walk) => Promise<void>>>} */
 export const RELEASE_ITEMS = {
   'picture-watermark': walkPictureWatermark,
+  'one-redaction': walkOneRedaction,
 };

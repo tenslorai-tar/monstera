@@ -6051,7 +6051,18 @@ describe('protectDocumentCommand', () => {
       for (const other of [selected('square'), selected('redact', 'redact'), selected('redact', 'square'), undefined]) {
         expect(oneMark(other).command.when?.(CONTEXT)).toBe(false);
       }
-      expect(oneMark(undefined).command.placements).toStrictEqual([{ surface: 'context-menu', context: 'annotation', order: 5 }]);
+      expect(oneMark(undefined).command.placements).toStrictEqual([{ surface: 'context-menu', context: 'mark', order: 10 }]);
+    });
+
+    it('the mark PRESSED is the one, whatever is selected: nothing, a comment, or another redaction mark', async () => {
+      const pressedMark = { page: 1, index: 9, version: asDocVersion(4) };
+      for (const selection of [undefined, selected('square'), selected('redact')]) {
+        const { command, sent, opened } = oneMark(selection, { answer: { cover: 'solid', images: 'pixels', keepTitle: false, keepBookmarks: false } });
+        expect(command.when?.({ ...CONTEXT, pressedMark })).toBe(true);
+        await command.run({ ...CONTEXT, pressedMark });
+        expect(opened[0]?.props).toStrictEqual({ one: { page: 2, others: 2 } });
+        expect((sent.at(-1)?.params as { command: unknown }).command).toMatchObject({ kind: 'applyRedactionMark', page: 1, index: 9, version: 4 });
+      }
     });
 
     it('opens the burn-in’s window for THAT mark, saying how many others stay, and sends it by its handle with the choices made', async () => {

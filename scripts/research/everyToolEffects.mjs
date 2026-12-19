@@ -538,6 +538,7 @@ export const EFFECTS = {
   'document.page-background': saved((before, after) => ((after.contentBytes[0] ?? 0) !== (before.contentBytes[0] ?? 0) ? null : "page 1's drawing is unchanged")),
   // THE WORDS THE WALK MARKS, the start of page 1's heading (`selectWords` drags across its first line's first 160 px).
   'document.apply-redactions': saved((before, after) => ((before.texts[0] ?? '').includes(HEADING_WORDS) && !(after.texts[0] ?? '').includes(HEADING_WORDS) ? null : 'the marked words are still on page 1')),
+  'document.apply-redaction-mark': saved((before, after) => ((before.texts[0] ?? '').includes(HEADING_WORDS) && !(after.texts[0] ?? '').includes(HEADING_WORDS) ? null : 'the marked words are still on page 1')),
   // EVERY "tool" MARKED, then burned in by the save's Apply as Mark text for redaction's is, or kept as marks: the walk
   // searches for a word its document has (`FIELD_TYPED`); its own test word matched nothing and marked nothing (the final
   // walk of 2026-11-04).

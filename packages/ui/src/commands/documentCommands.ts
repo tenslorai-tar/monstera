@@ -6031,10 +6031,11 @@ export function applyRedactionsCommand(
 /**
  * A redaction mark's own menu › Apply this mark — burn that one in and leave every other a mark (the owner, 2026-12-19).
  *
- * {@link applyRedactionsCommand}'s window, choices and confirmation, over one mark. OFFERED ONLY WHERE THERE IS EXACTLY
- * ONE, selected and a redaction mark: a right press selects the mark it lands on, so the menu is that mark's, and with
- * two selected there is no *this*. It names the mark by the selection's own handle and version, so a document that has
- * moved refuses it rather than burning in whichever mark now sits at that place.
+ * {@link applyRedactionsCommand}'s window, choices and confirmation, over one mark: THE ONE THE RIGHT PRESS LANDED ON,
+ * whatever is selected and whichever tool is on (`CommandContext.pressedMark`), or from the palette the one redaction
+ * mark selected. Two selected and nothing pressed is no *this*, and it is not offered. It names the mark by its place and
+ * the version that was read at, so a document that has moved refuses it rather than burning in whichever mark now sits
+ * there.
  *
  * The count of the others is main's, read as the burn-in of them all reads it. A refused read says no number and still
  * asks, for that command's reason: a refusal is never the route past the confirmation.
@@ -6047,7 +6048,8 @@ export function applyRedactionMarkCommand(
     readonly selection: () => AnnotationSelection | undefined;
   },
 ): UiCommand {
-  const chosen = (): { readonly page: number; readonly index: number; readonly version: DocVersion } | undefined => {
+  const chosen = (context: CommandContext): CommandContext['pressedMark'] => {
+    if (context.pressedMark !== undefined) return context.pressedMark;
     const selection = deps.selection();
     const [only, ...others] = selection?.items ?? [];
     if (selection === undefined || only?.kind !== 'redact' || others.length > 0) return undefined;
@@ -6059,10 +6061,10 @@ export function applyRedactionMarkCommand(
     icon: 'ShieldAlert',
     title: APPLY_REDACTION_MARK_COMMAND_TITLE,
     // FIRST on the mark's menu: it is what a redaction mark is for.
-    placements: [{ surface: 'context-menu', context: 'annotation', order: 5 }],
-    when: () => chosen() !== undefined,
+    placements: [{ surface: 'context-menu', context: 'mark', order: 10 }],
+    when: (context) => chosen(context) !== undefined,
     run: async (context): Promise<void> => {
-      const mark = chosen();
+      const mark = chosen(context);
       if (mark === undefined || context.docId === undefined) return;
       const tally = await tallyPendingRedactions(deps.client, context.docId);
       const one = { page: mark.page + 1, ...(tally === undefined ? {} : { others: Math.max(tally.marks - 1, 0) }) };

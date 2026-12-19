@@ -106,6 +106,7 @@ const AWAY_FROM = /** @type {Readonly<Record<string, readonly string[]>>} */ ({
  *   focus out of the editor and close it over the words (`keepsFocus`, ADR-0180);
  * - `tab`: a second document open, then the first tab's menu;
  * - `start`: no document open, then the start screen's card;
+ * - `mark`: page 1's first words marked for redaction, then that mark's own menu;
  * - `key`: words selected, then the command's own chord;
  * - `object`: Edit shapes on and one of page 1's overlapping shapes selected, then the palette, else its menu.
  */
@@ -115,7 +116,8 @@ const ARRANGE = ['align-left', 'align-right', 'align-top', 'align-bottom', 'cent
 const ON_A_FIELD = ['forms.field-properties', 'forms.copy-fields', 'forms.paste-fields', 'forms.duplicate-field', 'forms.copy-to-pages', ...ARRANGE];
 const FORMATS = ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'align-left', 'align-center', 'align-right', 'align-justify', 'bullets', 'numbering', 'indent-more', 'indent-less'].map((name) => `text.format.${name}`);
 const START_CARDS = ['annotate', 'forms', 'ocr', 'split-merge', 'encrypt-sign', 'export'].map((name) => `start.${name}`);
-const VIA = /** @type {Readonly<Record<string, 'selection' | 'annotation' | 'field' | 'page' | 'format' | 'tab' | 'start' | 'key' | 'object'>>} */ ({
+const VIA = /** @type {Readonly<Record<string, 'selection' | 'annotation' | 'field' | 'page' | 'format' | 'tab' | 'start' | 'key' | 'object' | 'mark'>>} */ ({
+  'document.apply-redaction-mark': 'mark',
   ...Object.fromEntries(SELECTION_MENU.map((id) => [id, 'selection'])),
   ...Object.fromEntries(ON_A_COMMENT.map((id) => [id, 'annotation'])),
   ...Object.fromEntries(ON_A_FIELD.map((id) => [id, 'field'])),
@@ -849,6 +851,13 @@ async function pickFromMenu(title) {
   return true;
 }
 
+/** A press on page 1's first line, 40 pixels in: on the words `selectWords` chooses, and on a mark made of them. @param {'left' | 'right'} button */
+async function pressAtHeading(button) {
+  const line = await page.locator('[data-text-layer="0"]:visible [data-text-line]').first().boundingBox();
+  if (line === null) throw new Error("page 1's first line is not drawn");
+  await page.mouse.click(line.x + 40, line.y + line.height / 2, { button });
+}
+
 /**
  * The command run from the surface `VIA` names for it, in the state `prepare` made, or `false` where that surface does
  * not draw it. The palette is tried first for a comment and a field, whose selection is the shell's and outlives the
@@ -865,6 +874,10 @@ async function ranFromSurface(command) {
       // A CARD FOR WORDS, where the item opens one (Add comment): typed into as a hand types, as a tool's is.
       if (chosen && OPENS_WORDS.has(command.id)) await typeWhereOpened(command.id);
       return chosen;
+    }
+    case 'mark': {
+      await pressAtHeading('right');
+      return pickFromMenu(command.title);
     }
     case 'annotation': {
       await pressAtComment('right');
@@ -938,11 +951,10 @@ async function prepare(id) {
     await answerPickers(id);
     return;
   }
-  if (id === 'document.apply-redactions') {
+  if (id === 'document.apply-redactions' || id === 'document.apply-redaction-mark') {
     // MARKED FROM THE SELECTION'S OWN MENU, where Mark for redaction lives; the palette does not offer it.
     await selectWords();
-    const line = await page.locator('[data-text-layer="0"]:visible [data-text-line]').first().boundingBox();
-    if (line !== null) await page.mouse.click(line.x + 40, line.y + line.height / 2, { button: 'right' });
+    await pressAtHeading('right');
     await page.getByRole('menu').getByRole('menuitem', { name: 'Mark for redaction', exact: true }).click({ timeout: 10_000 });
     await page.waitForTimeout(800);
     return;

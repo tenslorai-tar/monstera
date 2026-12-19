@@ -1,7 +1,7 @@
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
 import type { AnnotationRect, CommandOfKind } from '@monstera/contract';
 import { asDocVersion } from '@monstera/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { ByteImage, MupdfSession } from './engineSeam.js';
 import * as mupdf from './mupdfRaw.js';
@@ -149,8 +149,9 @@ function photoAt(bytes: ByteImage, x: number, y: number): readonly number[] {
       const object = opened.newIndirect(number);
       if (object.isStream() && String(object.get('Subtype')) === '/Image') found.push(object);
     }
-    if (found.length !== 1) throw new Error(`the saved file holds ${String(found.length)} pictures, and the case reads one`);
-    const pixmap = opened.loadImage(found[0] as mupdf.PDFObject).toPixmap();
+    const [picture] = found;
+    if (picture === undefined || found.length !== 1) throw new Error(`the saved file holds ${String(found.length)} pictures, and the case reads one`);
+    const pixmap = opened.loadImage(picture).toPixmap();
     const [column, row] = [Math.floor(((x - 100) / 200) * pixmap.getWidth()), Math.floor((1 - (y - 350) / 120) * pixmap.getHeight())];
     const start = row * pixmap.getStride() + column * 3;
     return [...pixmap.getPixels().slice(start, start + 3)];
@@ -168,9 +169,6 @@ describe('one redaction mark applied (applyRedactionMark)', () => {
   beforeAll(async () => {
     marked = await document();
     before = await marksLeft(marked);
-  });
-  afterAll(() => {
-    marked = new Uint8Array(0) as ByteImage;
   });
 
   it('CONTROL: the marked document holds every secret, all five marks, and both readers see them', async () => {

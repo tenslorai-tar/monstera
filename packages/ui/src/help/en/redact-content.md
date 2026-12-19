@@ -28,7 +28,7 @@ Redaction removes content from the document itself, not just covers it. It happe
 
 ## Apply one mark only
 
-1. With **Select annotations**, right-click the mark and choose **Apply this mark**.
+1. Right-click the mark and choose **Apply this mark**. Where two marks overlap, it is the one on top.
 2. The same window opens and says it is for this one mark. Make your choices, then choose **Apply this mark**.
 
 Every other mark stays a mark, even one that overlaps it, and nothing under those is removed. The document's properties and bookmarks are treated as they are when you apply them all.

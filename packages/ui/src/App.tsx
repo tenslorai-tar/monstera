@@ -149,6 +149,7 @@ import { exitCommand, startScreenCommand } from './commands/windowCommands.js';
 import { checkForUpdatesCommand } from './commands/checkForUpdates.js';
 import { createTypingFocus, type TypingFocus } from './typingFocus.js';
 import { MenuBar } from './surfaces/MenuBar.js';
+import { redactionMarkAt } from './annotations/markPressed.js';
 import { usePageAnnotations } from './usePageAnnotations.js';
 import { annotationReadsFor } from './annotationReads.js';
 import { DEFAULT_ZOOM, startingZoomMode, stepZoom, type ZoomDirection, type ZoomMode } from './zoom.js';
@@ -5327,13 +5328,27 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
    * changes, so it is kept out of `background` — in it, every kept layer re-rendered on every switch.
    */
   const menuAt = useCallback<MenuAt<number>>(
-    (page) => {
+    (page, press) => {
+      // THE REDACTION MARK UNDER THE PRESS, where the page's own read holds it: the layer draws that read, so a mark it
+      // does not hold is one the document has moved past.
+      const under = redactionMarkAt(press);
+      const held = under !== undefined && pageMarks.get(page)?.some((mark) => mark.index === under && mark.kind === 'redact') === true;
+      const pressedMark = held && context.version !== undefined ? { page, index: under, version: context.version } : undefined;
       // THE RIGHT-CLICKED PAGE, and the selection only when that page is in it: a right-click on a page
       // outside what is ticked means THAT page, so the menu's commands must not act on the ticked ones.
-      const at = { ...context, page, selectedPages: context.selectedPages.includes(page) ? context.selectedPages : NO_PAGES };
+      const at = {
+        ...context,
+        page,
+        selectedPages: context.selectedPages.includes(page) ? context.selectedPages : NO_PAGES,
+        ...(pressedMark === undefined ? {} : { pressedMark }),
+      };
+      // A PRESS ON A MARK THAT IS NOT SELECTED leaves the selection's own items out: beside *Apply this mark* they would
+      // delete and edit another one.
+      const onSelection = pressedMark === undefined || selection?.items.some((item) => item.index === pressedMark.index) === true;
       const groups = menuGroups(registry, at, [
+        ...(pressedMark === undefined ? [] : (['mark'] as const)),
         ...(selectionStore.current()?.page === page ? (['selection'] as const) : []),
-        ...(selection?.page === page ? (['annotation'] as const) : []),
+        ...(selection?.page === page && onSelection ? (['annotation'] as const) : []),
         // THE SELECTED OBJECT'S MENU on its own page (ADR-0264 Decision 8), the annotation menu's rule.
         ...(objectSelection?.page === page ? (['object'] as const) : []),
         // AND *EDIT FIELDS*' MENU on a page holding a selected field (ADR-0226 Decision 7).
@@ -5342,7 +5357,7 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
       ]);
       return groups.length === 0 ? undefined : { context: at, groups };
     },
-    [context, designedFields, objectSelection?.page, registry, selection?.page, selectionStore],
+    [context, designedFields, objectSelection?.page, pageMarks, registry, selection, selectionStore],
   );
 
   // ONE DOCUMENT'S CLOSE, for a protected document's *Close*: the same path the tab's × takes.

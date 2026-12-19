@@ -892,6 +892,24 @@ cherry-picked Zag machines, Lingui, zustand (ADR-0005).
 
 ---
 
+## 2026-12-19 — One redaction mark alone
+
+The owner's request of that day: *Apply this mark*, on a redaction mark's own menu. MuPDF already had it.
+`pdf_apply_redaction` is `pdf_redact_page`'s own function told one target (`init_redact_filter`, pdf-clean.c 1.28.0), so
+the shim's `mz_redact_page` and `mz_cut_line_art` take the one mark, and the removal of comments and fields under it
+reads the same one. Every other mark stays, with every entry and its own drawing as they were, one that overlaps it and
+one wholly inside it included. Title, author, bookmarks, tags and the undo are as a burn-in of every mark treats them.
+
+**Proof**, `redactOneMark.test.ts`, 7 cases over the saved file, read by a second library: the words, the photograph's
+own pixels and the line under that mark gone, and what is under the others still there. Three mutations, each passing
+every mark where one was meant (the line cut, the objects under it, the burn-in), reddened 1, 1 and 3 cases.
+
+**Found by running it**: the menu of a mark was the SELECTION's, so a mark had to be selected before a right press
+offered anything, and with another mark selected the menu was that one's. For a removal that is for good, *this* has to
+be what was pressed: the mark under the pointer is read from what the page draws, in the same event, with any tool on.
+
+---
+
 ## 2026-12-19 — Stage audit of `7c23088c..7661d135` — findings LLLLLLLLL-1 to LLLLLLLLL-7
 
 Owed before the next commit of this range's work: with it staged, the pre-commit gate read 231 files against a batch of

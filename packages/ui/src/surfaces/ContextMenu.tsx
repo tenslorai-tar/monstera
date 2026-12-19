@@ -85,8 +85,15 @@ export interface AreaMenu {
   readonly groups: readonly MenuGroup[];
 }
 
+/** Where a right press landed, for a menu that depends on what is under it and not only on which item. */
+export interface MenuPress {
+  readonly target: EventTarget | null;
+  readonly x: number;
+  readonly y: number;
+}
+
 /** The menu over one item — a page, a tab — asked when it is right-clicked; `undefined` is no menu there. */
-export type MenuAt<K> = (key: K) => AreaMenu | undefined;
+export type MenuAt<K> = (key: K, press: MenuPress) => AreaMenu | undefined;
 
 /** A list behind the one on show: it opens no menu, and is the same component, so bringing it forward remounts nothing. */
 export const NO_MENU: MenuAt<unknown> = () => undefined;
@@ -155,7 +162,7 @@ export function MenuArea<K>({
         data-menu-area=""
         onContextMenuCapture={(event) => {
           const key = keyAt(event.target);
-          const menu = key === undefined ? undefined : menuAt(key);
+          const menu = key === undefined ? undefined : menuAt(key, { target: event.target, x: event.clientX, y: event.clientY });
           asked.current = menu;
           if (menu !== undefined) setShown(menu);
         }}
