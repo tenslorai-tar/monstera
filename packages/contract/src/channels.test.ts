@@ -119,7 +119,7 @@ const handlers: ContractHandlers = {
   'app.releaseMemory': () => Promise.resolve(ok({ kind: 'nothing-to-release' as const })),
   'app.rendererEnded': () => Promise.resolve(ok({ kind: 'none' as const })),
   'document.held': () => Promise.resolve(ok({ documents: [] })),
-  'app.reviewPrompt': () => Promise.resolve(ok({ due: true })),
+  'app.reviewPrompt': () => Promise.resolve(ok({ asks: 'review' })),
   'app.review': () => Promise.resolve(ok({ opened: true })),
   'document.recent': () =>
     Promise.resolve(

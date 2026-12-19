@@ -317,7 +317,7 @@ const EXCLUDED: Readonly<Record<string, string>> = {
   'signature.pickPicture': 'answers one picture main’s picker picked, at MAX_IMAGE_BYTES, never a document’s',
   'library.remove': 'answers a boolean',
   // THE RATING PROMPT (E3): booleans and a three-way choice, about the application and never a document.
-  'app.reviewPrompt': 'takes nothing and answers a boolean',
+  'app.reviewPrompt': 'takes nothing and answers one of three words',
   'app.releaseMemory': 'takes nothing and answers one of three words',
   'app.rendererEnded': 'takes nothing and answers a word, or three numbers about the computer',
   'document.held': 'answers one short entry per open document, bounded at a thousand, never a document’s bytes',

@@ -32,7 +32,9 @@ async function run(
   readonly sent: { id: string; params: unknown }[];
   readonly said: { kind: ToastKind; message: MessageKey }[];
   readonly asked: string[];
+  readonly opens: number;
 }> {
+  let opens = 0;
   const sent: { id: string; params: unknown }[] = [];
   const said: { kind: ToastKind; message: MessageKey }[] = [];
   const asked: string[] = [];
@@ -54,8 +56,11 @@ async function run(
       asked.push(id);
       return Promise.resolve(chose === 'dismissed' ? undefined : chose);
     },
+    onOpened: () => {
+      opens += 1;
+    },
   }).run(ANYWHERE);
-  return { sent, said, asked };
+  return { sent, said, asked, opens };
 }
 
 describe('rateUsCommand', () => {
@@ -77,19 +82,22 @@ describe('rateUsCommand', () => {
   });
 
   it('asks main to RATE, through the prompt’s own channel, and says nothing when the Store opened', async () => {
-    const { sent, said } = await run('opened');
+    const { sent, said, opens } = await run('opened');
 
-    // THE WHOLE PARAMETER: `rate` is the answer that opens the Store and records `reviewedAt`, and a
-    // command sending `reviewed` would record a rating nobody gave while opening nothing.
+    // THE WHOLE PARAMETER: `rate` is the answer that opens the Store and records that it opened, and a
+    // command sending `reviewed` would record a review nobody gave while opening nothing.
     expect(sent).toStrictEqual([{ id: 'app.review', params: { action: 'rate' } }]);
     expect(said).toStrictEqual([]);
+    // THE WINDOW IS TOLD, so a review note on screen goes; the failures below tell it nothing.
+    expect(opens).toBe(1);
   });
 
   it('says so when the page did not open — for each of the three ways it can fail to', async () => {
     // Each against the silent case above: a command that toasted unconditionally fails that one, and
     // one that never toasted fails these.
     for (const answer of ['not-opened', 'refused', 'rejected'] as const) {
-      const { sent, said } = await run(answer);
+      const { sent, said, opens } = await run(answer);
+      expect(opens, answer).toBe(0);
       expect(sent).toStrictEqual([{ id: 'app.review', params: { action: 'rate' } }]);
       expect(said, answer).toStrictEqual([{ kind: 'problem', message: REVIEW_STORE_NOT_OPENED }]);
     }
@@ -100,6 +108,7 @@ describe('rateUsCommand', () => {
       client: clientOver(() => Promise.reject(new Error('unused'))),
       toast: () => undefined,
       ask: () => Promise.resolve(undefined),
+      onOpened: () => undefined,
     });
 
     expect(command.when).toBeUndefined();

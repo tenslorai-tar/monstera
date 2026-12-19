@@ -24,6 +24,7 @@ import {
   type SaveWriteCause,
   type Incident,
   type OcrLanguage,
+  type ReviewQuestion,
   type UpdateStatus,
   type WindowEditAction,
   MAX_ANNOTATION_CONTENTS,
@@ -1063,8 +1064,8 @@ export interface BrowserShimOptions {
    */
   readonly lastExitClean?: boolean;
 
-  /** Whether `app.reviewPrompt` answers due, for the screen that shows the rating banner. False by default. */
-  readonly reviewDue?: boolean;
+  /** What `app.reviewPrompt` answers, for the screens that show the review note. `nothing` by default. */
+  readonly reviewAsks?: ReviewQuestion;
 
   /**
    * What was open when the previous run ended. Defaults to nothing.
@@ -2957,7 +2958,7 @@ export function createBrowserShim(options: BrowserShimOptions = {}): BrowserShim
     // NO ENDING AND NOTHING HELD: the shim's page has no renderer that ended and no main holding documents for it.
     'app.rendererEnded': () => Promise.resolve(ok({ kind: 'none' as const })),
     'document.held': () => Promise.resolve(ok({ documents: [] })),
-    'app.reviewPrompt': () => Promise.resolve(ok({ due: options.reviewDue ?? false })),
+    'app.reviewPrompt': () => Promise.resolve(ok({ asks: options.reviewAsks ?? 'nothing' })),
     'app.review': () => Promise.resolve(ok({ opened: false })),
     // NO PICKER IN A BROWSER: the export is cancelled, which is what main answers with no path.
     'settings.export': () => Promise.resolve(ok({ kind: 'cancelled' as const })),

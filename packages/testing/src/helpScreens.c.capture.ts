@@ -53,7 +53,7 @@ test('explore-start', async ({ page }) => {
     recent: entries,
     lastExitClean: false,
     lastSession: entries.slice(0, 2).map(({ handle, name, availability }) => ({ handle, name, availability })),
-    reviewDue: true,
+    reviewAsks: 'review',
   });
   await page.waitForTimeout(1500);
   writeFileSync(`${SCRATCH}-start.txt`, await page.locator('body').ariaSnapshot());
@@ -82,7 +82,7 @@ test('explore-more', async ({ page }) => {
 });
 
 test('explore-misc', async ({ page }) => {
-  await openApp(page, { recent: recentFiles(), reviewDue: true });
+  await openApp(page, { recent: recentFiles(), reviewAsks: 'review' });
   await page.locator('.m-start-footer').scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SCRATCH}-start-bottom.png` });
@@ -372,9 +372,9 @@ test('reopen-after-a-crash-1', async ({ page }) => {
 });
 
 test('rate-monstera-1', async ({ page }) => {
-  await openApp(page, { reviewDue: true });
+  await openApp(page, { reviewAsks: 'review' });
   await openDocument(page);
-  const note = page.getByRole('region', { name: /A rating in the Microsoft Store/u });
+  const note = page.getByRole('region', { name: /Monstera is free/u });
   await expect(note.getByRole('button')).toHaveCount(4);
   await shoot(page, 'rate-monstera-1', note);
 });

@@ -364,14 +364,21 @@ for (const look of LOOKS) {
   }) => {
     // E3's banner is a composed screen of its own — four buttons over the start screen's foot, one of them
     // on the accent — and nothing about the screen without it measures its contrast or naming.
-    await bridgeUnder(page, look, { reviewDue: true });
+    await bridgeUnder(page, look, { reviewAsks: 'review' });
 
-    await expectNoSeriousViolations(page, look, 'Is Monstera working for you?');
-    const region = page.getByRole('region', { name: /A rating in the Microsoft Store/u });
+    await expectNoSeriousViolations(page, look, 'Monstera is free.');
+    const region = page.getByRole('region', { name: /Monstera is free/u });
     await expect(region.getByRole('button')).toHaveCount(4);
     // NOT MODAL AND NOT FOCUSED: E3's *never interrupts editing*. Focus inside the region would be the banner
     // taking the keyboard from whatever the reader was doing when it arrived.
     expect(await region.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+  });
+
+  test(`${look.name}: the review note's follow-up question is clean too`, async ({ page }) => {
+    await bridgeUnder(page, look, { reviewAsks: 'posted' });
+
+    await expectNoSeriousViolations(page, look, 'Did you post your review?');
+    await expect(page.getByRole('region', { name: 'Did you post your review?' }).getByRole('button')).toHaveCount(3);
   });
 }
 

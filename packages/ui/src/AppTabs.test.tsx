@@ -162,7 +162,7 @@ function client(): { readonly client: ContractClient; readonly sent: Sent[] } {
     // AND NO OLD `.bak` FILES TO MOVE (ADR-0198).
     if (id === 'document.adoptOldBackups') return Promise.resolve(ok({ kind: 'adopted' as const, moved: 0 }));
     // E3's prompt asks once per mount; not due, so no banner sits over the tabs these cases drive.
-    if (id === 'app.reviewPrompt') return Promise.resolve(ok({ due: false }));
+    if (id === 'app.reviewPrompt') return Promise.resolve(ok({ asks: 'nothing' }));
     // THE AI ASSISTANT ASKS ONCE AS IT OPENS whether to say chat history is on (ADR-0279 decision h): not these cases'.
     if (id === 'ai.history.note') return Promise.resolve(ok({ show: false }));
     throw new Error(`this fixture has no answer for ${id}`);
@@ -530,7 +530,7 @@ describe('multi-document tabs', () => {
   });
 
   it('asks main whether the rating prompt is due ONCE per window, across a document opening and closing', async () => {
-    // A `due: true` answer is RECORDED by main as a prompt shown (E3), so asking is a write and its count
+    // A question answered is RECORDED by main as a request shown (ADR-0299), so asking is a write and its count
     // matters. `App.test.tsx` filters the ask out of its dispatch counts; this is where the count is the
     // subject. A prompt mounted inside the start screen's branch would ask again when the last tab closed.
     const { client: built, sent } = client();

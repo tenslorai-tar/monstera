@@ -228,7 +228,7 @@ const OTHER_ANSWERS: Partial<Record<string, unknown>> = {
   'document.adoptOldBackups': { kind: 'adopted', moved: 0 },
   // E3's rating prompt asks once per mount. Not due is every case's position: a banner here would put four
   // buttons in front of cases that are about something else.
-  'app.reviewPrompt': { due: false },
+  'app.reviewPrompt': { asks: 'nothing' },
   // THE UPDATE CHECK asks once per mount (ADR-0110). Dormant is this build's own answer, and every case's position:
   // an indicator or a security notice here would put a control in front of cases about something else.
   'app.updateStatus': { status: { kind: 'dormant' } },
@@ -805,7 +805,7 @@ describe('App', () => {
     // What each answer sends is `ReviewPrompt.test.tsx`'; this is that the shell mounts it at all, against
     // the not-due answer every other case here gets.
     const client = clientOver((id) =>
-      Promise.resolve(ok(id === 'app.reviewPrompt' ? { due: true } : (OTHER_ANSWERS[id] ?? { kind: 'cancelled' }))),
+      Promise.resolve(ok(id === 'app.reviewPrompt' ? { asks: 'review' } : (OTHER_ANSWERS[id] ?? { kind: 'cancelled' }))),
     );
     render(<App client={client} settings={freshSettings()} />);
     await act(async () => {
@@ -813,6 +813,33 @@ describe('App', () => {
     });
 
     expect(screen.getByRole('button', { name: 'Rate now' })).toBeTruthy();
+  });
+
+  it('the shell tells the review note that a DIALOG is open, so a request due under one is not drawn', async () => {
+    // MAIN'S ANSWER IS HELD until a dialog is up: the note asked in a calm window, and it is not calm any more. The case
+    // above is the control — the same answer with no dialog is drawn.
+    let settle: (value: unknown) => void = () => undefined;
+    const held = new Promise((resolve) => {
+      settle = resolve;
+    });
+    const client = clientOver((id) =>
+      id === 'app.reviewPrompt' ? held : Promise.resolve(ok(OTHER_ANSWERS[id] ?? { kind: 'cancelled' })),
+    );
+    render(<App client={client} settings={freshSettings()} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Rate Us' }).click();
+      await Promise.resolve();
+    });
+    await screen.findByRole('dialog', { name: 'Thank you for choosing Monstera.' });
+    await act(async () => {
+      settle(ok({ asks: 'review' }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.queryByText(/Monstera is free/u)).toBeNull();
   });
 
   it('a cloud file DOWNLOADING is said on screen until main answers — the note the shell draws (busyNote.ts)', async () => {

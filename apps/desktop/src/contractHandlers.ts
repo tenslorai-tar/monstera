@@ -561,7 +561,7 @@ export function createContractHandlers(deps: {
     // the reference that names it; memory, proven, is answered with the figures (ADR-0253).
     'app.rendererEnded': () => Promise.resolve(ok(deps.rendererEnding.take())),
     'document.held': async () => ok({ documents: [...(await deps.documents.held())] }),
-    'app.reviewPrompt': () => Promise.resolve(ok({ due: deps.reviewPrompt.due() })),
+    'app.reviewPrompt': () => Promise.resolve(ok({ asks: deps.reviewPrompt.asks() })),
     'app.review': async ({ action }) => ok({ opened: await deps.reviewPrompt.answer(action) }),
     'document.openRecent': openRecentHandler(deps),
     'document.close': closeHandler({ documents: deps.documents, recent: deps.recent, chatHistory: deps.chatHistory }),

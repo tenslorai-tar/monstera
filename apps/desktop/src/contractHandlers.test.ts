@@ -401,17 +401,18 @@ describe('the Store rating prompt (E3)', () => {
   it('is DUE for a record ten days old on its second session, and asking counts as the prompt shown', async () => {
     const { engagementFile, handlers } = harness({ kind: 'absent' }, () => Promise.resolve(null));
 
-    expect(await handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { due: true } });
-    expect(await handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { due: false } });
+    expect(await handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { asks: 'review' } });
+    // STILL ON SCREEN, unanswered: the same request, not a second one (ADR-0299).
+    expect(await handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { asks: 'review' } });
     expect(engagementFile.read()['promptCount']).toBe(1);
   });
 
-  it('RATE opens the Store page through the one opener and never asks again', async () => {
+  it('RATE opens the Store page through the one opener, and nothing is asked until the gap has passed', async () => {
     const { handlers, storeOpened } = harness({ kind: 'absent' }, () => Promise.resolve(null));
 
     expect(await handlers['app.review']({ action: 'rate' })).toStrictEqual({ ok: true, value: { opened: true } });
     expect(storeOpened).toStrictEqual(['store review']);
-    expect(await handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { due: false } });
+    expect(await handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { asks: 'nothing' } });
   });
 
   it('LATER opens nothing, and the prompt waits', async () => {
@@ -419,7 +420,7 @@ describe('the Store rating prompt (E3)', () => {
 
     expect(await handlers['app.review']({ action: 'later' })).toStrictEqual({ ok: true, value: { opened: false } });
     expect(storeOpened).toStrictEqual([]);
-    expect(await handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { due: false } });
+    expect(await handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { asks: 'nothing' } });
   });
 });
 

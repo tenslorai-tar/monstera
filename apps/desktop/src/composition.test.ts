@@ -510,13 +510,13 @@ describe('the Store rating prompt, as the root wires it (E3)', () => {
     const engagementFile = createEphemeralSettings();
     engagementFile.write({ installDate: Date.now() - 10 * 86_400_000, sessions: 4, promptCount: 0 });
     const deps = createShellDependencies({ ...harnessSurfaces('the composition test'), appInfo, engagementFile });
-    expect(await deps.handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { due: true } });
+    expect(await deps.handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { asks: 'review' } });
 
     const again = createEphemeralSettings();
     again.write({ installDate: Date.now() - 10 * 86_400_000, sessions: 4, promptCount: 0 });
     const off = createShellDependencies({ ...harnessSurfaces('the composition test'), appInfo, engagementFile: again });
     await off.handlers['settings.save']({ values: { [REVIEW_PROMPTS_SETTING_ID]: false } });
-    expect(await off.handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { due: false } });
+    expect(await off.handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { asks: 'nothing' } });
   });
 
   it('CONTROL: a root with no engagement record opens nothing and records nothing', async () => {
@@ -536,7 +536,7 @@ describe('the Store rating prompt, as the root wires it (E3)', () => {
     expect(browsed).toStrictEqual([]);
     // AND IT NEVER ASKS. Not discriminating on its own — a fresh record answers the same — but it is the behaviour,
     // and nothing else pins it since the case that did was retired (the stage audit of 1e1bfad..e24eca0e).
-    expect(await deps.handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { due: false } });
+    expect(await deps.handlers['app.reviewPrompt']({})).toStrictEqual({ ok: true, value: { asks: 'nothing' } });
   });
 });
 

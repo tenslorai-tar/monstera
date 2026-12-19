@@ -1350,6 +1350,14 @@ export type UpdateStatus = z.infer<typeof updateStatusSchema>;
 export const REVIEW_PROMPTS_SETTING_ID = 'advanced.review-prompts';
 
 /**
+ * The question the review note puts (ADR-0299): none, the invitation to review, or — after the Store was opened for a
+ * person — whether they posted one.
+ */
+const reviewQuestionSchema = z.enum(['nothing', 'review', 'posted']);
+
+export type ReviewQuestion = z.infer<typeof reviewQuestionSchema>;
+
+/**
  * Whether the first-run AI setup is offered at start; a Skip stores `false`. Named here because more than the
  * renderer spells it: every harness that drives the shipped shell starts past the first run by storing this, and the
  * first run is its own case — two spellings of one id is a harness that silently starts on the first run again.
@@ -7474,13 +7482,6 @@ export const channels = {
   ),
 
   /**
-   * Whether to ask for a Store rating now (the founding record's E3), answered by main's engagement record.
-   *
-   * **Asking is recording**: a `true` answer counts as a prompt shown — the next is three days away and the
-   * fifth is the last — because the page shows it on this answer and nothing else. `false` for a build that
-   * is not due, a person who reviewed, or one who turned the Settings toggle off.
-   */
-  /**
    * The window has held no document and seen no work and no input for a minute: give its renderer's memory back by
    * reloading it ([ADR-0252](../../../docs/DECISIONS/0252-a-closed-and-idle-window-gives-its-renderer-back.md)).
    *
@@ -7494,18 +7495,23 @@ export const channels = {
     z.object({ kind: z.enum(['released', 'documents-open', 'nothing-to-release']) }),
   ),
 
+  /**
+   * Which review question to show now, answered by main's engagement record (ADR-0299).
+   *
+   * **Asking is recording**: anything but `nothing` counts as a request shown, because the page shows it on this answer.
+   * One shown and not yet answered in this run is answered again uncounted, since the page may have reloaded under it.
+   */
   'app.reviewPrompt': channel(
-    'Whether to ask for a Store rating now; a yes counts as the prompt shown.',
+    'Which Store review question to show now, if any; a question counts as a request shown.',
     z.object({}).strict(),
-    z.object({ due: z.boolean() }),
+    z.object({ asks: reviewQuestionSchema }),
   ),
 
   /**
-   * A person's answer to the rating prompt, or the title bar's *Rate Us* (E3). The ONE writer of the
-   * engagement record's `reviewedAt`: *rate* opens the Store's review page and records it — the Store cannot
-   * be asked whether a review was written, so this is the honest local record and says no more — *reviewed*
-   * records it without opening anything, and *later* restarts the three days. *Don't ask again* is the
-   * Settings toggle's value, written by the page's settings store, so it has one writer too.
+   * A person's answer to the review request, or the menu row's *Rate Us* (ADR-0299). The ONE writer of the engagement
+   * record's answers: *rate* opens the Store's review page and records that it opened, which is not a review; *reviewed*
+   * is the person saying they have reviewed, and ends the requests; *later* restarts the gap. *Don't ask again* is the
+   * Settings switch's value, written by the page's settings store, so it has one writer too.
    */
   'app.review': channel(
     'A person’s answer to the rating prompt, or Rate Us.',

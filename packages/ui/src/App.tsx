@@ -2559,6 +2559,11 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
    * did would be a surface with a lifetime it has no reason to have.
    */
   const [palette, setPalette] = useState(false);
+  /** How many times *Rate Us* has opened the Store, which answers a review note on screen (ADR-0299). */
+  const [storeOpens, setStoreOpens] = useState(0);
+  const storeOpened = useCallback(() => {
+    setStoreOpens((count) => count + 1);
+  }, []);
   const togglePalette = useCallback(() => {
     setPalette((shown) => !shown);
   }, []);
@@ -4317,7 +4322,7 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
         showAboutCommand({ client, ask }),
         showComponentsCommand({ client, ask }),
         donateCommand({ client, ask }),
-        rateUsCommand({ client, toast, ask }),
+        rateUsCommand({ client, toast, ask, onOpened: storeOpened }),
         // ADR-0018's INDICATOR, present only while main has offered an update (ADR-0110).
         updateAvailableCommand({ client, status: readUpdateStatus }),
         // RE-ASKS MAIN WHICH SECRETS ARE STORED when a key moved, so the cloud
@@ -4743,6 +4748,7 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
       readHasCopied,
       // WHETHER *UPDATE AVAILABLE* EXISTS, which changes once, when main's answer arrives.
       readUpdateStatus,
+      storeOpened,
       // THE PREDICATES' INPUTS: `cloudReady` and the others close over this
       // render's answers, so without these a service's tools would stay hidden
       // however many keys were entered. Each is main's answer to *is a key
@@ -5843,9 +5849,18 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
           would be the change itself and a screen reader would hear nothing. It is also
           outside the `open === undefined` guard because a toast outlives the document that
           raised it — the close path's *Save* confirms a save whose tab is already gone. */}
-      {/* E3's rating prompt: asked once per window, drawn only when main says it is due, and outside the
-          document guard because it is about the application rather than the file on screen. */}
-      <ReviewPrompt client={client} settings={settings} toast={toast} />
+      {/* THE REVIEW NOTE (ADR-0299): drawn only when main says a request is due and the window is calm, and outside the
+          document guard because it is about the application rather than the file on screen. The hand and the pointer are
+          tools a person reads with; any other tool in the slot is work on the page. */}
+      <ReviewPrompt
+        client={client}
+        settings={settings}
+        toast={toast}
+        busy={
+          dialogShown || palette || closing || (toolId !== undefined && toolId !== HAND_TOOL_ID && toolId !== SELECT_TOOL_ID)
+        }
+        storeOpens={storeOpens}
+      />
       {/* ALWAYS MOUNTED, for the toast strip's reason: a live region announces what changes inside it. */}
       <div aria-live="polite" className="m-busy">
         {busyNote === undefined ? null : (

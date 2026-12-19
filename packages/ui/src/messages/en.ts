@@ -249,6 +249,10 @@ export const REVIEW_PROMPT_RATE = messageKey('surface.review-prompt.rate');
 export const REVIEW_PROMPT_REVIEWED = messageKey('surface.review-prompt.reviewed');
 export const REVIEW_PROMPT_LATER = messageKey('surface.review-prompt.later');
 export const REVIEW_PROMPT_NEVER = messageKey('surface.review-prompt.never');
+export const REVIEW_POSTED_MESSAGE = messageKey('surface.review-prompt.posted.message');
+export const REVIEW_POSTED_YES = messageKey('surface.review-prompt.posted.yes');
+export const REVIEW_POSTED_AGAIN = messageKey('surface.review-prompt.posted.again');
+export const REVIEW_THANKS = messageKey('surface.review-prompt.thanks');
 export const REVIEW_STORE_NOT_OPENED = messageKey('toast.review-store-not-opened');
 export const REVIEW_PROMPTS_SETTING_TITLE = messageKey('setting.advanced-review-prompts.title');
 export const REVIEW_PROMPTS_SETTING_DESCRIPTION = messageKey('setting.advanced-review-prompts.description');
@@ -3903,16 +3907,21 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [DONATE_COMMAND_TITLE]: 'Donate',
   // v5-01's second button beside Donate, word for word.
   [RATE_US_COMMAND_TITLE]: 'Rate Us',
-  // E3's prompt: its four answers in E3's words, and a line that asks rather than pleads.
-  [REVIEW_PROMPT_MESSAGE]: 'Is Monstera working for you? A rating in the Microsoft Store helps other people find it.',
+  // THE REVIEW NOTE (ADR-0299): the owner's words of 2026-12-19. It offers nothing in return and names no number of stars.
+  [REVIEW_PROMPT_MESSAGE]:
+    'Monstera is free. If it helps you, a short review in the Microsoft Store helps other people find it.',
   [REVIEW_PROMPT_RATE]: 'Rate now',
-  [REVIEW_PROMPT_REVIEWED]: 'Already reviewed',
+  [REVIEW_PROMPT_REVIEWED]: 'I’ve already reviewed',
   [REVIEW_PROMPT_LATER]: 'Later',
   [REVIEW_PROMPT_NEVER]: 'Don’t ask again',
+  [REVIEW_POSTED_MESSAGE]: 'Did you post your review?',
+  [REVIEW_POSTED_YES]: 'Yes',
+  [REVIEW_POSTED_AGAIN]: 'Open the Store again',
+  [REVIEW_THANKS]: 'Thank you! We won’t ask again.',
   [REVIEW_STORE_NOT_OPENED]: 'The Microsoft Store’s review page did not open.',
   [REVIEW_PROMPTS_SETTING_TITLE]: 'Ask me to rate Monstera',
   [REVIEW_PROMPTS_SETTING_DESCRIPTION]:
-    'Now and then, and never more than five times, a note at the bottom of the window asks for a Store rating.',
+    'About twice a week, a note at the bottom of the window asks for a Microsoft Store review, until you answer it.',
   // A THANK-YOU AND AN INVITATION, in a person's words: the owner's order of 2026-10-07 replaced the licence and the
   // account of where the money goes, which read as rules. The page still opens in the browser, which does the payment.
   // THE OWNER'S OWN WORDS, 2026-10-08: each dialog's title is its thank-you, the body is one paragraph, and the last line
