@@ -3857,3 +3857,37 @@ against a 100 ms interval and the 533 ms longest gap measured above.
 **Proof:** `memorySamplerSurface.test.ts` runs the real worker against real child processes: two hosts watched by one
 thread; the one that grows past its kill figure is ended and reported killed with its flag set, the other is not;
 CONTROL: a host over its budget alone is ended and named exactly as before. The memory walk's M3 is measured again.
+
+## Correction, 2026-12-20 — a thread in `main` that has called Win32 is kept for the next host, never ended
+
+**What an ended thread leaves.** Opening and closing one document, thirty times in one window, took `main`'s private
+memory from 155 to 321 MB, about 6.5 MB a document, with its JavaScript heap unchanged
+(`scripts/research/repeatMemoryWalk.mjs --work open`); with another document open throughout, so that the host was not
+stopped, it did not grow (173 to 162 MB over twenty). Each host's life started and ended two worker threads, its pipe
+reader and, with the last host, the sampler. Measured in `main`, twenty threads of each kind started and ended: an empty
+one, one that allocates and one that loads koffi leave nothing; one that makes a single koffi call leaves **3.06 MB**.
+koffi 3.1.5 gives each thread a 1 MB stack and a 2 MB heap at its first library (`ffi.cc`, `AllocateMemory`) inside an
+object made with `new InstanceData()` at load, and nothing deletes that object when the thread's environment ends: its
+cleanup hook releases one function and returns. The cause is koffi's, and no setting of it frees the memory.
+
+**So the threads are kept.** The sampler no longer ends when its table is empty: it waits, as it already does between
+rounds. A pipe reader whose host has ended waits for the next host's pipe, and a host is given a waiting reader before a
+new one is started. There are then as many readers as there were ever hosts at once, and none is left behind.
+
+**How a pipe is read is unchanged**: one thread per host, its two-handle wait, its stop event, and one message for its
+ending. The owner closed *every host's pipe from one thread* on 2026-10-18, and it stays closed. A reader that has been
+stopped now waits for the read it cancelled to finish before it takes another pipe, because Windows may write to that
+read's memory until then.
+
+**What it costs:** a closed and idle application keeps its sampler and the readers it has used, 12.3 MB each by the
+measurement above and koffi's 3, where it kept none of the threads and all of their 3 MB. This corrects the sentence of
+2026-10-18 that such an application holds none.
+
+**Rejected:**
+- *A smaller stack and heap by `koffi.config`.* It makes the leak smaller and keeps it, and the stack is the one Win32
+  itself runs on, with whatever an antivirus program hooks into it.
+- *Keeping a fixed number of waiting readers.* One more host than that number at once, every time, is the leak again.
+
+**Proof:** `readerHostSurface.test.ts` and `memorySamplerSurface.test.ts`, against real pipes and processes: a second host
+takes the first one's thread, two at once take two, and a thread that fails is not given to another host. The walk above
+is measured again after it.
