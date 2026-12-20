@@ -24,7 +24,10 @@ import type { Bidi, BidiCharTypeName, EmbeddingLevels } from 'bidi-js';
  */
 
 /**
- * The algorithm's one instance, its factory loaded by `require` and checked at load.
+ * The algorithm's one instance, its factory loaded by `require` and checked as it loads.
+ *
+ * ON FIRST NEED, not at import: `main` reaches this module, and a document with no right-to-left letter never loads the
+ * library there (ADR-0301 Decision 7; `proof:kernelload`).
  *
  * The package's `main` is CommonJS whose `module.exports` IS the factory, while its types declare an ES default
  * export, and under this build's module resolution the compiler reads that as `module.exports.default` — a property
@@ -33,11 +36,26 @@ import type { Bidi, BidiCharTypeName, EmbeddingLevels } from 'bidi-js';
  * required, checked to be a function, and given the package's own `Bidi` interface — `fontSubset.ts`' rule for a
  * WebAssembly module's exports.
  */
-const BIDI = ((): Bidi => {
-  const factory: unknown = createRequire(import.meta.url)('bidi-js');
-  if (typeof factory !== 'function') throw new Error('bidi-js did not export its factory');
-  return (factory as () => Bidi)();
+const bidi = ((): (() => Bidi) => {
+  let loaded: Bidi | undefined;
+  return () => {
+    if (loaded === undefined) {
+      const factory: unknown = createRequire(import.meta.url)('bidi-js');
+      if (typeof factory !== 'function') throw new Error('bidi-js did not export its factory');
+      loaded = (factory as () => Bidi)();
+    }
+    return loaded;
+  };
 })();
+
+/** Where the first character of class R or AL stands, the Hebrew block's start: text wholly before it has none. */
+const FIRST_RIGHT_TO_LEFT = 0x590;
+
+/** Whether every character of `text` comes before any a right-to-left letter can be, so nothing need be asked of it. */
+function beforeAnyRightToLeft(text: string): boolean {
+  for (let at = 0; at < text.length; at += 1) if (text.charCodeAt(at) >= FIRST_RIGHT_TO_LEFT) return false;
+  return true;
+}
 
 /** The direction a paragraph is laid out in. */
 export type TextDirection = 'ltr' | 'rtl';
@@ -78,7 +96,7 @@ function forTheAlgorithm(text: string): string {
       out += character;
       continue;
     }
-    const standIn = STAND_IN[BIDI.getBidiCharTypeName(character)] ?? 'a';
+    const standIn = STAND_IN[bidi().getBidiCharTypeName(character)] ?? 'a';
     out += standIn + standIn;
   }
   return out;
@@ -89,7 +107,7 @@ function forTheAlgorithm(text: string): string {
  * has none.
  */
 export function paragraphDirection(text: string): TextDirection {
-  const levels = BIDI.getEmbeddingLevels(forTheAlgorithm(text), 'auto');
+  const levels = bidi().getEmbeddingLevels(forTheAlgorithm(text), 'auto');
   return (levels.paragraphs[0]?.level ?? 0) % 2 === 1 ? 'rtl' : 'ltr';
 }
 
@@ -104,7 +122,7 @@ export interface ParagraphLevels {
 /** Resolves a paragraph's levels in `direction`, for {@link lineSpans} to order its lines from. */
 export function paragraphLevels(text: string, direction: TextDirection): ParagraphLevels {
   const algorithmText = forTheAlgorithm(text);
-  return { algorithmText, direction, levels: BIDI.getEmbeddingLevels(algorithmText, direction) };
+  return { algorithmText, direction, levels: bidi().getEmbeddingLevels(algorithmText, direction) };
 }
 
 /** The classes rule L1 returns to the paragraph's level at the end of a line and before a separator. */
@@ -130,7 +148,7 @@ const RESET_BEFORE: ReadonlySet<BidiCharTypeName> = new Set(['WS', 'FSI', 'LRI',
 function lineLevels(paragraph: ParagraphLevels, base: number, start: number, end: number): number[] {
   const levels = Array.from(paragraph.levels.levels.subarray(start, end));
   const classOf = (at: number): BidiCharTypeName =>
-    BIDI.getBidiCharTypeName(paragraph.algorithmText[start + at] ?? 'a');
+    bidi().getBidiCharTypeName(paragraph.algorithmText[start + at] ?? 'a');
   const resetBefore = (from: number): void => {
     for (let at = from; at >= 0 && RESET_BEFORE.has(classOf(at)); at -= 1) levels[at] = base;
   };
@@ -238,7 +256,7 @@ export function lineDirection(text: string): TextDirection {
   let right = 0;
   let left = 0;
   for (const character of text) {
-    const kind = BIDI.getBidiCharTypeName(character);
+    const kind = bidi().getBidiCharTypeName(character);
     if (kind === 'R' || kind === 'AL') right += 1;
     else if (kind === 'L') left += 1;
   }
@@ -248,7 +266,7 @@ export function lineDirection(text: string): TextDirection {
 
 /** Whether a character is of class R or AL: what a text page takes as a letter to be read right to left. */
 function isRightToLeftLetter(character: string): boolean {
-  const kind = BIDI.getBidiCharTypeName(character);
+  const kind = bidi().getBidiCharTypeName(character);
   return kind === 'R' || kind === 'AL';
 }
 
@@ -270,7 +288,7 @@ function isRightToLeftLetter(character: string): boolean {
 export function readBackOf(drawn: string): string {
   const segments: { kind: 'R' | 'N' | 'O'; text: string }[] = [];
   for (const character of drawn) {
-    const name = BIDI.getBidiCharTypeName(character);
+    const name = bidi().getBidiCharTypeName(character);
     const kind = isRightToLeftLetter(character) ? 'R' : DIRECTIONLESS.has(name) ? 'N' : 'O';
     const last = segments.at(-1);
     if (last?.kind === kind) last.text += character;
@@ -328,6 +346,7 @@ export function logicalFromDrawn(drawn: string): { readonly text: string; readon
 
 /** Whether `text` has a character the algorithm takes as a right-to-left letter. */
 export function hasRightToLeftLetter(text: string): boolean {
+  if (beforeAnyRightToLeft(text)) return false;
   return Array.from(text).some(isRightToLeftLetter);
 }
 
@@ -352,7 +371,7 @@ const DIRECTION_BEFORE: ReadonlySet<BidiCharTypeName> = new Set(['CS', 'NSM', 'B
  * places a recognised line's characters by it.
  */
 export function readerDirection(character: string): TextDirection | undefined {
-  const kind = BIDI.getBidiCharTypeName(character);
+  const kind = bidi().getBidiCharTypeName(character);
   if (DIRECTION_BEFORE.has(kind)) return undefined;
   return kind === 'R' || kind === 'AL' || kind === 'AN' ? 'rtl' : 'ltr';
 }
@@ -369,7 +388,7 @@ export const RIGHT_TO_LEFT = 2;
 export function strongDirections(text: string): number {
   let kinds = 0;
   for (const character of text) {
-    const kind = BIDI.getBidiCharTypeName(character);
+    const kind = bidi().getBidiCharTypeName(character);
     if (kind === 'L') kinds |= LEFT_TO_RIGHT;
     else if (kind === 'R' || kind === 'AL') kinds |= RIGHT_TO_LEFT;
     if (kinds === (LEFT_TO_RIGHT | RIGHT_TO_LEFT)) break;
@@ -438,7 +457,7 @@ function rightToLeftUnits(span: string): { readonly text: string; readonly at: n
     // glyph of no advance that sits where the pen is, so a mark drawn first stands at the letter's own left edge, where
     // the shaper's offset begins. Drawn after the letter it stood a whole letter's advance away from where it belongs.
     const flipped = /^\P{M}\p{M}+$/u.test(text);
-    return { text: flipped ? Array.from(text).reverse().join('') : (BIDI.getMirroredCharacter(text) ?? text), at, flipped };
+    return { text: flipped ? Array.from(text).reverse().join('') : (bidi().getMirroredCharacter(text) ?? text), at, flipped };
   });
 }
 
@@ -457,7 +476,7 @@ function rightToLeftUnits(span: string): { readonly text: string; readonly at: n
 export function drewTheGlyphs(written: string, read: string): boolean {
   const fold = (text: string): string[] =>
     Array.from(text, (character) => {
-      const mirror = BIDI.getMirroredCharacter(character);
+      const mirror = bidi().getMirroredCharacter(character);
       return mirror !== null && mirror < character ? mirror : character;
     });
   // A BRACKET NEXT TO RIGHT-TO-LEFT TEXT is read mirrored even in an object with no such letter in it (`)` beside a
@@ -479,5 +498,5 @@ const NEUTRAL: ReadonlySet<BidiCharTypeName> = new Set(['WS', 'ON', 'S', 'B', 'C
 
 /** Whether every character of `text` is a neutral, so that the text has no direction of its own. */
 export function isNeutralOnly(text: string): boolean {
-  return text !== '' && Array.from(forTheAlgorithm(text)).every((character) => NEUTRAL.has(BIDI.getBidiCharTypeName(character)));
+  return text !== '' && Array.from(forTheAlgorithm(text)).every((character) => NEUTRAL.has(bidi().getBidiCharTypeName(character)));
 }

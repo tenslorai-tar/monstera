@@ -23,6 +23,12 @@
  * index: a byte count cannot see a reorder, and a reader that dropped a chunk
  * and read the next one twice would sum the same.
  *
+ * ## A stop ends the READING, and the thread is kept
+ *
+ * Since 2026-12-19 (ADR-0023's correction): a thread that has called Win32 leaves 3 MB behind when it ends, so a stopped
+ * reader goes back to waiting for the next host's pipe. So what is asserted is the ending `main` is told of, and that the
+ * SAME thread then carries a second pipe's bytes: a reader wedged in its wait answers neither, whatever its thread does.
+ *
  * The stop is measured with the reader in the state it will actually be in —
  * waiting for bytes, having already delivered some — rather than at the connect
  * wait, which `transportTeardown.mjs` already covers.
@@ -92,7 +98,7 @@ const { createEngineReaderChannel } = await import(pathToFileURL(BUILT.readerCha
 
 /** @type {string[]} */
 const failures = [];
-const roster = createRoster(failures, { cases: 10 });
+const roster = createRoster(failures, { cases: 11 });
 
 /** @param {string} label @param {boolean} condition @param {string} detail */
 function check(label, condition, detail) {
@@ -139,6 +145,8 @@ const pipe = built.value.instances[0];
 // `createReaderHostSurface`, so what is measured is the shipped path.
 const shipped = createReaderHostSurface(BUILT.reader);
 let exited = false;
+/** How many threads the surface has started, through the module every one is started by. */
+const threads = () => shipped.threads();
 /** @type {string[]} the members of the handle the shipped surface returned */
 let handleMembers = [];
 const surface = {
@@ -299,13 +307,13 @@ check(
 // ---------------------------------------------------------------------------
 channel.stop();
 const stopStarted = Date.now();
-while (!exited && Date.now() - stopStarted < STOP_BUDGET_MS) await rest(10);
+while (endings.length === 0 && Date.now() - stopStarted < STOP_BUDGET_MS) await rest(10);
 const stopMs = Date.now() - stopStarted;
 
 check(
   'the channel stopping ends a reader that is waiting for bytes',
-  exited && stopMs < STOP_BUDGET_MS,
-  `exited=${String(exited)} after ${String(stopMs)}ms. The rejected design — waiting on the read ` +
+  endings.length > 0 && !exited && stopMs < STOP_BUDGET_MS,
+  `endings=${JSON.stringify(endings)}, the thread ended=${String(exited)}, after ${String(stopMs)}ms. It says it stopped, and its thread stays. The rejected design — waiting on the read ` +
     `alone — wedges here with the thread alive until something outside kills it, measured by ` +
     `transportTeardown.mjs at both of its waits.`,
 );
@@ -339,6 +347,35 @@ check(
     `so nothing waits; the unit test asserts the waiting half against a fake.`,
 );
 
+// THE SAME THREAD, A SECOND HOST: the state the kept thread exists for, over a pipe made after the first was disposed.
+const secondName = `${pipeName}-second`;
+const second = createHostPipe(pipes, secondName, user.value, container.value, 1);
+const again = second.ok ? createEngineReaderChannel(surface, second.value.instances[0], READ_BYTES) : second;
+/** @type {Buffer[]} */
+const secondBytes = [];
+/** @type {string[]} */
+const secondEndings = [];
+if (again.ok) {
+  again.value.channel.onChunk(/** @param {Uint8Array} chunk */ (chunk) => secondBytes.push(Buffer.from(chunk)));
+  again.value.channel.onEnded(/** @param {string} detail */ (detail) => secondEndings.push(detail));
+  const other = connect(secondName);
+  other.on('error', () => undefined);
+  await new Promise((ready) => other.once('connect', () => ready(undefined)));
+  other.write(frames[3] ?? Buffer.alloc(0));
+  const from = Date.now();
+  while (secondBytes.length === 0 && Date.now() - from < DELIVERY_BUDGET_MS) await rest(10);
+  again.value.channel.stop();
+  while (secondEndings.length === 0 && Date.now() - from < DELIVERY_BUDGET_MS) await rest(10);
+  other.destroy();
+}
+check(
+  'and the thread that stopped carries the next host’s pipe, so it was not wedged, and no second one was started',
+  again.ok && Buffer.concat(secondBytes).equals(frames[3] ?? Buffer.alloc(1)) && secondEndings[0]?.includes('stopped') === true && threads() === 1,
+  `${String(Buffer.concat(secondBytes).length)} byte(s) of ${String(FRAME_BYTES)}, endings ${JSON.stringify(secondEndings)}, ${String(threads())} thread(s).`,
+);
+if (again.ok) again.value.dispose(() => undefined);
+if (second.ok) for (const instance of second.value.instances) pipes.close(instance);
+
 process.stdout.write(
   `\n  ${String(stream.length)} byte(s) in ${String(received.length)} chunk(s), ` +
     `${stream.equals(expected) ? 'in write order' : 'DIFFERING'}\n` +
@@ -358,3 +395,5 @@ if (failures.length > 0) {
 }
 
 process.stdout.write(`${roster.format('reader case')}`);
+// THE KEPT THREAD WAITS FOR A HOST FOR EVER, so this process ends by being told to.
+process.exit(0);

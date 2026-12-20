@@ -8,7 +8,7 @@ import {
 } from '@monstera/shared';
 
 import { type ClaudeImageLimits, fitsClaudeImage } from './ocrClaude.js';
-import { lineDirection } from './bidiOrder.js';
+import { hasRightToLeftLetter, lineDirection } from './bidiOrder.js';
 import type { RecognisedLine, RecognisedPage, RecognisedWord } from './ocrRecognise.js';
 import type { RecognisedCell } from './recognisedTables.js';
 
@@ -247,7 +247,8 @@ export function joinRecognised(
 
 /** A line's parts, given from the left as displayed, as one run of words in the order the line reads. */
 function asRead(across: readonly (readonly RecognisedWord[])[]): RecognisedWord[] {
-  const rightToLeft = lineDirection(across.flat().map((word) => word.text).join(' ')) === 'rtl';
+  const text = across.flat().map((word) => word.text).join(' ');
+  const rightToLeft = hasRightToLeftLetter(text) && lineDirection(text) === 'rtl';
   return (rightToLeft ? [...across].reverse() : across).flat();
 }
 

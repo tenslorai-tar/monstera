@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
+import { withTables } from './sfntAssembler.js';
 import { sfntTableEntry } from './sfntTables.js';
 
 /**
@@ -241,61 +242,10 @@ export function withCmap(font: Uint8Array, pairs: readonly (readonly [number, nu
 
 /**
  * `font` with its `tag` table replaced by `data` (or added), its table checksums and `head`'s `checkSumAdjustment`
- * recomputed — THE ONE ASSEMBLER of a font this module writes, so a renamed font and a re-mapped one are laid out alike.
+ * recomputed, by {@link withTables}, so a renamed font and a re-mapped one are laid out alike.
  */
 function withTable(font: Uint8Array, replaced: string, data: Uint8Array): Uint8Array {
   return withTables(font, new Map([[replaced, data]]));
-}
-
-/**
- * `font` with each named table replaced by its data, added where it has none, or REMOVED where the data is `null` —
- * {@link withTable}'s assembler for several tables at once, the one this module writes every font through.
- *
- * @throws where a table runs past the font's end or the font has no `head` table
- */
-export function withTables(font: Uint8Array, edits: ReadonlyMap<string, Uint8Array | null>): Uint8Array {
-  const view = new DataView(font.buffer, font.byteOffset, font.byteLength);
-  const count = view.getUint16(4);
-  const tables: { tag: string; data: Uint8Array }[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const at = 12 + 16 * index;
-    const tag = String.fromCharCode(font[at] ?? 0, font[at + 1] ?? 0, font[at + 2] ?? 0, font[at + 3] ?? 0);
-    const offset = view.getUint32(at + 8);
-    const length = view.getUint32(at + 12);
-    if (offset + length > font.length) throw new Error(`the font's ${tag} table runs past its end`);
-    if (!edits.has(tag)) tables.push({ tag, data: font.slice(offset, offset + length) });
-  }
-  const head = tables.find((table) => table.tag === 'head');
-  if (head === undefined || head.data.length < 12) throw new Error('the font has no head table');
-  head.data.fill(0, 8, 12);
-  for (const [tag, data] of edits) if (data !== null) tables.push({ tag, data });
-  tables.sort((left, right) => (left.tag < right.tag ? -1 : left.tag > right.tag ? 1 : 0));
-
-  const directory = 12 + 16 * tables.length;
-  const size = tables.reduce((total, table) => total + padded(table.data.length), directory);
-  const out = new Uint8Array(size);
-  const writer = new DataView(out.buffer);
-  out.set(font.subarray(0, 4), 0);
-  writer.setUint16(4, tables.length);
-  // searchRange, entrySelector and rangeShift, from the table count as the specification defines them.
-  const power = 2 ** Math.floor(Math.log2(tables.length));
-  writer.setUint16(6, power * 16);
-  writer.setUint16(8, Math.log2(power));
-  writer.setUint16(10, tables.length * 16 - power * 16);
-  let offset = directory;
-  let headOffset = 0;
-  tables.forEach((table, index) => {
-    const at = 12 + 16 * index;
-    for (let character = 0; character < 4; character += 1) out[at + character] = table.tag.charCodeAt(character);
-    writer.setUint32(at + 4, checksum(table.data));
-    writer.setUint32(at + 8, offset);
-    writer.setUint32(at + 12, table.data.length);
-    out.set(table.data, offset);
-    if (table.tag === 'head') headOffset = offset;
-    offset += padded(table.data.length);
-  });
-  writer.setUint32(headOffset + 8, (0xb1b0afba - checksum(out)) >>> 0);
-  return out;
 }
 
 /** A subset of `font` named `TAG+<postscript>`, or `null` where HarfBuzz refuses it. */
@@ -310,19 +260,6 @@ export function namedSubset(
   // THE NOTICE AND THE LICENCE TRAVEL WITH THE SUBSET, read from the face rather than from the subset, which HarfBuzz
   // has already left without names 13 and 14.
   return { bytes: withPostScriptName(subset, name, nameRecordsOf(font, request.faceIndex ?? 0, KEPT_NAME_IDS)), name };
-}
-
-function padded(length: number): number {
-  return (length + 3) & ~3;
-}
-
-function checksum(bytes: Uint8Array): number {
-  let sum = 0;
-  for (let at = 0; at < bytes.length; at += 4) {
-    const word = ((bytes[at] ?? 0) << 24) | ((bytes[at + 1] ?? 0) << 16) | ((bytes[at + 2] ?? 0) << 8) | (bytes[at + 3] ?? 0);
-    sum = (sum + (word >>> 0)) >>> 0;
-  }
-  return sum;
 }
 
 /** One record of a `name` table, with its string's bytes as the table holds them. */

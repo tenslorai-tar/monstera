@@ -46,6 +46,7 @@
  * Usage: node scripts/proofs/kernelLoad.proof.mjs
  */
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -105,7 +106,7 @@ const BARCODE_READER_FORBIDDEN = 'barcodeReader.js';
 const BARCODE_WRITER_FORBIDDEN = 'barcodeWriter.js';
 
 /**
- * The modules that load HarfBuzz's WebAssembly or bidi-js at import, from 2026-10-05 (ADR-0172): the shaper, the face
+ * The modules that load HarfBuzz's WebAssembly at import, and the one that asks bidi-js, from 2026-10-05 (ADR-0172): the shaper, the face
  * reader and the bidirectional order. Named one by one, so a fourth that loads either arrives owing its own line, and
  * each with the entry its control walks from: the composers reach the shaper and the order, and the face reader is
  * reached through the catalogue alone. The composers take the catalogue's TYPE, which the emit erases, and the walk
@@ -113,10 +114,23 @@ const BARCODE_WRITER_FORBIDDEN = 'barcodeWriter.js';
  */
 const FONT_FORBIDDEN = [
   { target: 'textShaping.js', from: 'compose.js' },
-  { target: 'bidiOrder.js', from: 'compose.js' },
+  // REACHED FROM THE BARREL since 2026-12-20 (ADR-0301 Decision 7), so there the question is what importing it LOADS.
+  { target: 'bidiOrder.js', from: 'compose.js', onNeed: 'bidi-js' },
   { target: 'fontFaces.js', from: 'fontCatalogue.js' },
   { target: 'fontSubset.js', from: 'compose.js' },
 ];
+
+/**
+ * Whether a package is loaded in a process of its own: after the barrel is imported, after a line of Latin is asked for
+ * its right-to-left letters, and after one of Hebrew is. By node's one module cache, which every `require` fills.
+ *
+ * @param {string} name
+ * @returns {string[]}
+ */
+function loadedOnNeed(name) {
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('../lib/loadedOnNeed.mjs', import.meta.url)), DIST, name], { encoding: 'utf8' });
+  return run.status === 0 ? run.stdout.trim().split(' ') : [`the child failed: ${run.stderr.slice(-300)}`];
+}
 
 /** @type {string[]} */
 const failures = [];
@@ -453,7 +467,7 @@ try {
   // THE FONT ENGINE AND THE BIDI ALGORITHM, 2026-10-05 (ADR-0172): the CSV reader's five questions for each module
   // that loads one at import. HarfBuzz reads font files a document or a machine supplies, which is hostile input in a
   // host's own memory, and bidi-js has no business in the process that holds every open document.
-  for (const { target, from } of FONT_FORBIDDEN) {
+  for (const { target, from, onNeed } of FONT_FORBIDDEN) {
     const fromEntry = reaches(from, target);
     check(
       `CONTROL: ${target} IS reachable from ${from}, so the walk can see it`,
@@ -468,6 +482,15 @@ try {
       { entry: 'documentService.js', why: 'The service holds bytes and never shapes them.' },
     ];
     for (const { entry, why } of entries) {
+      if (onNeed !== undefined && entry === 'index.js') {
+        const seen = loadedOnNeed(onNeed);
+        check(
+          `importing ${entry} does not load ${onNeed}, nor does a line with no right-to-left letter; CONTROL: one with such a letter does`,
+          seen.join(' ') === 'absent absent loaded',
+          `after the import, after "Latin 12", after a Hebrew letter: ${seen.join(', ')}.\n      ADR-0301 Decision 7.`,
+        );
+        continue;
+      }
       const found = reaches(entry, target);
       check(
         `importing ${entry} does not load ${target}`,

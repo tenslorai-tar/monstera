@@ -1,4 +1,4 @@
-import { withTables } from './fontSubset.js';
+import { withTables } from './sfntAssembler.js';
 import type { OutlineCommand } from './textShaping.js';
 
 /**

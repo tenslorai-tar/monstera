@@ -1,6 +1,7 @@
 import { PDFDocument, PDFHexString, PDFName, type PDFRef } from '@cantoo/pdf-lib';
 
-import { subsetFont, withTables } from './fontSubset.js';
+import { subsetFont } from './fontSubset.js';
+import { withTables } from './sfntAssembler.js';
 import { wholeFile } from './pdfLibSession.js';
 import { ShapingFace } from './textShaping.js';
 
