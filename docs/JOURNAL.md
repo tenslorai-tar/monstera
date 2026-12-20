@@ -892,6 +892,35 @@ cherry-picked Zag machines, Lingui, zustand (ADR-0005).
 
 ---
 
+## 2026-12-20 — Memory that grew with every document: two causes, both the application's
+
+The walk of 1.1.2616.0 read about 0.6 GB at its start and 3.7 GB eighty minutes later. `repeatMemoryWalk.mjs` repeats one
+round of a person's work (open, scroll, a rectangle, a text edit, a copy saved, close) in one window and reads every
+process's private memory after each close, the garbage collector run first. **The application was the cause and not the
+walk**: with nothing opened the same readings are flat (285, 279, 279 MB).
+
+| the same steps | before | after |
+|---|---|---|
+| `main`, 30 documents opened and closed | 155 to 321 MB | 167 to 172 MB |
+| `main`, 90 documents | — | 167 to 177 MB |
+| all processes, 8 rounds of the whole mix | 441 to 581 MB, still rising 18 a round | 449 to 548 MB |
+| all processes, 16 rounds of the whole mix | — | 561 MB, 574 at round 12 |
+| the window's JavaScript heap, a round of the mix | about 1 MB | about 0.3 MB |
+
+**One: a thread that has called Win32 leaves 3.06 MB behind when it ends**, and every engine host's life ended two. koffi's
+fault and no setting of it helps, so the threads are kept (ADR-0023's correction of this date).
+
+**Two: each render of `App` kept the render before it.** `useCallback(() => value, [value])` keeps the whole render it is
+written in, and two such functions that change in turn keep each other's older ones, back to the first. 120 renders of
+`App` were alive after eight documents, none now; 8.8 MB of new objects is 1.0 (`heapGrowth.mjs`, two heap snapshots
+compared). `readerOf.ts` makes the function outside the component, and a case refuses the old form.
+
+**What still rises**: the window by about half a megabyte a document, given back with its renderer after a minute with
+nothing open (ADR-0252); the GPU process to a working size of 150 to 220 MB.
+
+**Transferable:** *the heap was flat and the process was not.* Every earlier reading of `main` asked V8, which held
+nothing. What named the cause was a count of what is STARTED AND ENDED with each document, tried alone, one kind at a time.
+
 ## 2026-12-19 — Signed documents: what was added after a signature, and what an export left behind
 
 **Three faults, one file.** (1) *"Save this signed version…" not offered, the signature read as covering the whole file

@@ -1,15 +1,16 @@
 /**
- * What the engine host's reader thread posts back, and what it is started with.
+ * What an engine host's reader thread posts back, what it is started with, and what it is told of each pipe.
  *
  * Declared once and used by both sides — the worker in this package and the
  * channel factory in `apps/desktop/` — because two spellings of one wire shape
  * is the second opinion B3a is about, and this one crosses a thread boundary
  * where the compiler is the only thing that can notice a drift.
  *
- * ## Nothing travels the other way
+ * ## Nothing travels the other way WHILE IT READS
  *
- * There is no message TO the reader, and that is a measurement rather than a
- * simplification: a thread inside `WaitForMultipleObjects` cannot run its
+ * A pipe to read is sent on the port the thread is started with, and the thread looks for one only between pipes
+ * (ADR-0023's correction of 2026-12-20: it is kept for the next host, not ended with this one). There is no message to a
+ * reader that is reading, and that is a measurement rather than a simplification: a thread inside `WaitForMultipleObjects` cannot run its
  * JavaScript event loop, so a `postMessage` to it is not delivered until the
  * wait returns — which is precisely when it is no longer needed. Main tells the
  * reader one thing, *stop*, and it tells it by signalling a Win32 event the
@@ -20,8 +21,18 @@
  * its Win32 work — measured, on the probe that first added an acknowledgement.
  */
 
-/** How the reader is started. Handles arrive as addresses; see below. */
+import type { MessagePort } from 'node:worker_threads';
+
+/** What the thread is started with. */
 export interface ReaderWorkerData {
+  /** The port `main` sends each {@link ReaderPipe} on; the thread reads it between pipes. */
+  readonly port: MessagePort;
+  /** One `Int32`, which `main` notifies once it has sent a pipe: the thread waits on it, which a termination can end. */
+  readonly wake: SharedArrayBuffer;
+}
+
+/** One pipe to read, from its client connecting to its ending. Handles arrive as addresses; see below. */
+export interface ReaderPipe {
   /**
    * The pipe instance's `HANDLE`, as a decimal string.
    *
@@ -91,4 +102,5 @@ export interface ReaderConnected {
   readonly kind: 'connected';
 }
 
+/** What the thread posts about the pipe it is reading; after `ended`, whatever comes is about the next one. */
 export type ReaderMessage = ReaderChunk | ReaderEnded | ReaderConnected;

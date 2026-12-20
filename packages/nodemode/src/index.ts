@@ -43,6 +43,7 @@ export type {
   ReaderChunk,
   ReaderEnded,
   ReaderMessage,
+  ReaderPipe,
   ReaderWorkerData,
 } from './readerProtocol.js';
 export {

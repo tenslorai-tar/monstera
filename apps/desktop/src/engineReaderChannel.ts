@@ -1,5 +1,5 @@
 import { type Result, err, ok } from '@monstera/shared';
-import type { ReaderMessage, ReaderWorkerData } from '@monstera/nodemode';
+import type { ReaderMessage, ReaderPipe } from '@monstera/nodemode';
 
 import type { PipeHandle } from './enginePipeFactory.js';
 import type { ReaderChannel } from './hostTransport.js';
@@ -38,6 +38,12 @@ import type { StopEvent } from './win32PipeSurface.js';
  * worth having: a reader that vanished without a word is a dead host, and
  * silence is exactly what a missing case would produce.
  *
+ * ## The thread is not this channel's
+ *
+ * It is kept for the next host when this one's pipe has ended (ADR-0023's correction
+ * of 2026-12-20), so what this channel holds is ONE PIPE'S reading: its messages end
+ * with its ending, and an `error` or an `exit` reaches it only while it is being read.
+ *
  * ## Nothing here terminates the thread, and that is a crash fix, not a style
  *
  * `dispose` used to end a reader that had not yet ended with `worker.terminate()`
@@ -59,7 +65,7 @@ import type { StopEvent } from './win32PipeSurface.js';
  * `terminate`, so the backstop cannot be written back in without changing the type.
  */
 
-/** A started reader thread, as this ordering needs to see it. */
+/** One pipe's reading by a reader thread, as this ordering needs to see it. */
 export interface ReaderWorkerHandle {
   /** Registers the sink for what the reader posts. Called once, at wiring. */
   readonly onMessage: (sink: (message: ReaderMessage) => void) => void;
@@ -75,8 +81,8 @@ export interface ReaderHostSurface {
   readonly signal: (event: StopEvent) => boolean;
   readonly closeEvent: (event: StopEvent) => void;
   readonly addressOf: (handle: PipeHandle | StopEvent) => string;
-  /** Starts the reader. `null` when the thread could not be created. */
-  readonly startWorker: (data: ReaderWorkerData) => ReaderWorkerHandle | null;
+  /** Has a reader thread read `pipe`: a waiting one, or a new one. `null` when there was none and none could be created. */
+  readonly startWorker: (pipe: ReaderPipe) => ReaderWorkerHandle | null;
   readonly lastError: () => number;
 }
 

@@ -205,6 +205,7 @@ import { AnnotationsPanel } from './AnnotationsPanel.js';
 import { FormsPanel } from './FormsPanel.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { FindBar } from './FindBar.js';
+import { readerOf } from './readerOf.js';
 import type { SearchHighlight } from './searchHighlight.js';
 import { type RunningTask, trackerOver } from './runningTask.js';
 import { offerSecurityNotice } from './updateStatus.js';
@@ -1427,11 +1428,11 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
   // WHAT THIS BUILD AND THIS COMPUTER CAN DO, from `app.info`: the cloud providers the package carries values for
   // (ADR-0091, corrected 2026-10-14) and whether Media Foundation is here for the camera. `undefined` until it answers.
   const [cloudProviders, setCloudProviders] = useState<readonly CloudProviderId[] | undefined>(undefined);
-  const readCloudProviders = useCallback(() => cloudProviders, [cloudProviders]);
+  const readCloudProviders = useMemo(() => readerOf(cloudProviders), [cloudProviders]);
   const [mediaFoundation, setMediaFoundation] = useState<boolean | undefined>(undefined);
   // THE COMPUTER'S REGIONAL FORMAT from main, until it answers the renderer's own default (the owner's F10).
   const [regionalLocale, setRegionalLocale] = useState<string | undefined>(undefined);
-  const readMediaFoundation = useCallback(() => mediaFoundation, [mediaFoundation]);
+  const readMediaFoundation = useMemo(() => readerOf(mediaFoundation), [mediaFoundation]);
   const typedAuthor = useSetting(settings, AUTHOR_NAME_SETTING);
   /**
    * Who is making a mark and when, asked at the moment a creation command is sent (ADR-0103): the
@@ -2640,13 +2641,13 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
     },
     [settings, toolChoices],
   );
-  const readTool = useCallback(() => toolId, [toolId]);
+  const readTool = useMemo(() => readerOf(toolId), [toolId]);
   /**
    * Edit object's filter (ADR-0264 Decision 8): a value BESIDE the tool slot, since the slot answers what a press on the
    * page does — the same for all four filters — and this answers which objects are outlined.
    */
   const [objectFilter, setObjectFilter] = useState<ObjectFilter>('all');
-  const readObjectFilter = useCallback(() => objectFilter, [objectFilter]);
+  const readObjectFilter = useMemo(() => readerOf(objectFilter), [objectFilter]);
   const enterObjects = useCallback(
     (filter: ObjectFilter | undefined): void => {
       if (filter === undefined) {
@@ -2827,7 +2828,7 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
       linkPicked !== undefined && linkPicked.version === open?.version && toolId === SELECT_TOOL_ID ? linkPicked : undefined,
     [linkPicked, open?.version, toolId],
   );
-  const readLinkSelection = useCallback(() => linkSelection, [linkSelection]);
+  const readLinkSelection = useMemo(() => readerOf(linkSelection), [linkSelection]);
   const openDocId = open?.docId;
 
   /**
@@ -2850,7 +2851,7 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
         : undefined,
     [objectFilter, objectPicked, openDocId, openVersion, toolId],
   );
-  const readObjectSelection = useCallback(() => objectSelection, [objectSelection]);
+  const readObjectSelection = useMemo(() => readerOf(objectSelection), [objectSelection]);
 
   /**
    * Sends a command built from the selected object, and carries the selection across it where it keeps the object's
@@ -3216,7 +3217,7 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
    * built inside the registry's `useMemo` would answer with whichever tab was
    * focused when that memo last ran.
    */
-  const readActiveId = useCallback(() => activeId, [activeId]);
+  const readActiveId = useMemo(() => readerOf(activeId), [activeId]);
 
   // THE ONE REQUEST FOR WORDS TYPED ON A PAGE (ADR-0154), and the means to make one: `usePageWriting` has the rules —
   // a request belongs to its document, and only a second request finishes the first.
@@ -3287,7 +3288,7 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
   // WHAT THIS START'S UPDATE CHECK FOUND (ADR-0110), asked once per client after the first paint — so the check main
   // runs on this ask is never on the startup path. The title bar's indicator reads it through its command's `when`.
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | undefined>(undefined);
-  const readUpdateStatus = useCallback(() => updateStatus, [updateStatus]);
+  const readUpdateStatus = useMemo(() => readerOf(updateStatus), [updateStatus]);
   useEffect(() => {
     let cancelled = false;
     client['app.updateStatus']({}).then(

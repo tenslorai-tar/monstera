@@ -1,4 +1,4 @@
-import type { ReaderMessage, ReaderWorkerData } from '@monstera/nodemode';
+import type { ReaderMessage, ReaderPipe } from '@monstera/nodemode';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -23,7 +23,7 @@ const READ_BYTES = 4096;
 interface Recorder extends ReaderHostSurface {
   readonly calls: string[];
   /** The `workerData` the surface was asked to start a thread with. */
-  readonly started: ReaderWorkerData[];
+  readonly started: ReaderPipe[];
   /** Pretends the reader posted something. */
   readonly post: (message: ReaderMessage) => void;
   /** Pretends the thread threw. */
@@ -34,7 +34,7 @@ interface Recorder extends ReaderHostSurface {
 
 function surface(options: { noEvent?: boolean; noWorker?: boolean } = {}): Recorder {
   const calls: string[] = [];
-  const started: ReaderWorkerData[] = [];
+  const started: ReaderPipe[] = [];
   let messageSink: ((message: ReaderMessage) => void) | null = null;
   let errorSink: ((error: Error) => void) | null = null;
   let exitSink: ((code: number) => void) | null = null;

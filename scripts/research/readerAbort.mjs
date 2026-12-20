@@ -24,7 +24,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Worker } from 'node:worker_threads';
+import { MessageChannel, Worker } from 'node:worker_threads';
 
 import { READER_DISPOSE, refuseStaleBuild } from '../lib/buildFreshness.mjs';
 import { repoRoot } from '../lib/gitScope.mjs';
@@ -59,9 +59,13 @@ if (process.argv[2] === 'child') {
     const stop = surface.createStopEvent();
     if (stop === null) throw new Error('no stop event');
     // STARTED AS `readerHostSurface.ts` STARTS IT, so the thread is the shipped one; terminated as the old order did.
+    const { port1, port2 } = new MessageChannel();
     const worker = new Worker(READER, {
-      workerData: { pipeAddress: surface.addressOf(pipe), stopAddress: surface.addressOf(stop), readBytes: 65536 },
+      workerData: { port: port2, wake: new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT) },
+      transferList: [port2],
     });
+    // SENT BEFORE THE THREAD RUNS, so its first look at the port finds it and nothing has to wake it.
+    port1.postMessage({ pipeAddress: surface.addressOf(pipe), stopAddress: surface.addressOf(stop), readBytes: 65536 });
     const exited = new Promise((done) => worker.once('exit', done));
     await rest(30);
     surface.signal(stop);
@@ -71,6 +75,7 @@ if (process.argv[2] === 'child') {
     }
     void worker.terminate();
     await exited;
+    port1.close();
     surface.closeEvent(stop);
     pipes.close(pipe);
   }

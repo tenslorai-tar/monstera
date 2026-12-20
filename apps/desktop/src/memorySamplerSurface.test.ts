@@ -112,9 +112,13 @@ describe.runIf(process.platform === 'win32')('one sampling thread for every host
     const underEnded = ending(under);
     under.stop();
     expect((await underEnded).kind).toBe('stopped');
-    // NO HOST WATCHED, NO THREAD: what a closed application holds.
+    // NO HOST WATCHED, AND THE THREAD KEPT for the next one (ADR-0023's correction of 2026-12-20): it watches a host as
+    // it did before it had none.
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(surface.threads()).toBe(0);
+    expect(surface.threads()).toBe(1);
+    const next = surface.start(small.pid ?? 0, 1, 100);
+    if (next === null) throw new Error('the kept thread took no host');
+    expect((await ending(next)).kind).toBe('killed');
   }, 30_000);
 
   it('CONTROL: a host over its budget on its own is ended and named, as before', async () => {

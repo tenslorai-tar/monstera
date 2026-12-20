@@ -57,7 +57,12 @@ function wakeUp(shared: Shared): void {
   Atomics.notify(shared.wake, 0);
 }
 
-/** Starts the thread for `entryPath`, or answers the one running. `null` where it could not start. */
+/**
+ * Starts the thread for `entryPath`, or answers the one running. `null` where it could not start.
+ *
+ * KEPT once started, with no host left to watch too (ADR-0023's correction of 2026-12-20): a thread that has called
+ * Win32 through koffi leaves 3 MB behind when it ends, and it ended with every last document closed.
+ */
 function threadFor(entryPath: string): Shared | null {
   const held = running.get(entryPath);
   if (held !== undefined) return held;
@@ -84,17 +89,12 @@ function threadFor(entryPath: string): Shared | null {
     wake: new Int32Array(wakeBuffer),
     hosts: new Map(),
   };
-  /** One host's message, delivered, and the thread ended once it watches nothing. */
+  /** One host's message, delivered once. */
   const deliver = (id: number, message: SamplerMessage): void => {
     const sink = shared.hosts.get(id);
     if (sink === undefined) return;
     shared.hosts.delete(id);
     sink(message);
-    if (shared.hosts.size === 0 && running.get(entryPath) === shared) {
-      running.delete(entryPath);
-      port1.close();
-      void worker.terminate();
-    }
   };
   // EVERY WAY THE THREAD CAN END IS EACH WATCHED HOST'S ONE MESSAGE: a thread that throws, or exits, has stopped watching
   // every host just as surely, and each is told so rather than nothing — a sampler that ended in silence would leave a
@@ -117,7 +117,7 @@ function threadFor(entryPath: string): Shared | null {
 }
 
 export function createMemorySamplerSurface(entryPath: string = memorySamplerEntryPath()): MemorySamplerSurface & {
-  /** How many sampling threads run for this entry point now: one while any host is watched, none otherwise. */
+  /** How many sampling threads run for this entry point now: none until a host is watched, and one from then on. */
   readonly threads: () => number;
 } {
   return {
