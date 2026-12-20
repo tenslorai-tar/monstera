@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 
 import type { SamplerMessage } from '@monstera/nodemode';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -59,6 +60,20 @@ describe('the memory sampler surface', () => {
   it('CONTROL: a thread that reports a host’s one message delivers exactly that message', async () => {
     const seen = await messages(entry('posts', "parentPort.postMessage({ id: watch.id, message: { kind: 'stopped', peakBytes: 7 } });"));
     expect(seen).toStrictEqual([{ kind: 'stopped', peakBytes: 7 }]);
+  });
+
+  it('the thread, which is kept, is no reason for the process to stay alive', async () => {
+    const holding = (): number => process.getActiveResourcesInfo().filter((each) => each === 'MessagePort').length;
+    const before = holding();
+    await messages(entry('kept', "parentPort.postMessage({ id: watch.id, message: { kind: 'stopped', peakBytes: 7 } });"));
+    expect(holding()).toBe(before);
+    // CONTROL: a worker somebody listens to and does not let go of is counted.
+    const idle = join(directory, 'idle.mjs');
+    writeFileSync(idle, 'setInterval(() => undefined, 1000);\n', 'utf8');
+    const held = new Worker(idle);
+    held.on('message', () => undefined);
+    expect(holding()).toBeGreaterThan(before);
+    await held.terminate();
   });
 
   it('a thread that throws is reported as a failure, once', async () => {

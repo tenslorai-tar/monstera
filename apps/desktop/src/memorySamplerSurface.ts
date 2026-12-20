@@ -77,9 +77,6 @@ function threadFor(entryPath: string): Shared | null {
     port1.close();
     return null;
   }
-  // NOT A REASON TO STAY ALIVE: the sampler watches hosts, and the hosts' own lifetimes are what keep things open.
-  worker.unref();
-  port1.unref();
   const shared: Shared = {
     worker,
     // THE FLAGS ARE SHARED, not transferred: a `SharedArrayBuffer` posted is the same memory on both sides.
@@ -112,6 +109,11 @@ function threadFor(entryPath: string): Shared | null {
   worker.on('exit', (code: number) => {
     all({ kind: 'failed', detail: `the sampler thread exited (${String(code)}) without saying why` });
   });
+  // NOT A REASON TO STAY ALIVE: the sampler watches hosts, and the hosts' own lifetimes are what keep things open. AFTER THE
+  // LISTENERS, since listening for a worker's messages is itself a reason Node counts: let go of before them, the thread,
+  // which is kept, held every process that had watched a host open for good (two hours of a CI job, 2026-12-20).
+  worker.unref();
+  port1.unref();
   running.set(entryPath, shared);
   return shared;
 }
