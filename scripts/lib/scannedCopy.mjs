@@ -7,6 +7,9 @@
  */
 import { PDFDocument, PDFName } from '@cantoo/pdf-lib';
 
+import { NATIVE_ENGINE, refuseStaleBuild } from './buildFreshness.mjs';
+import { repoRoot } from './gitScope.mjs';
+
 const DPI = 200;
 
 /**
@@ -37,6 +40,7 @@ export async function scannedSamples(drawing) {
  * @param {Uint8Array} bytes
  */
 export async function scannedCopy(bytes) {
+  refuseStaleBuild(repoRoot(), NATIVE_ENGINE, 1);
   const { mupdfWriter, withDocument } = await import('../../packages/kernel/dist/mupdfWriter.js');
   const session = await mupdfWriter.open(bytes);
   const { samples, width, height, size } = await withDocument(session, async (document) => {

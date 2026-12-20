@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { PDFDocument, PDFHexString, PDFName, beginText, degrees, endText, popGraphicsState, pushGraphicsState, setCharacterSqueeze, setFontAndSize, setTextMatrix, setTextRenderingMode, showText } from '@cantoo/pdf-lib';
 
 import { fontsDirectory } from '../provision/fonts.mjs';
+import { RTL_RECOGNITION, refuseStaleBuild } from './buildFreshness.mjs';
 import { scannedSamples } from './scannedCopy.mjs';
 
 /** The name that stands twice on the page. */
@@ -63,6 +64,7 @@ const ROW = 34;
  * @returns {Promise<{ bytes: Uint8Array, lines: Line[] }>}
  */
 export async function rtlScan(root, turn = 0) {
+  refuseStaleBuild(root, RTL_RECOGNITION, 10);
   const { drawnOrder, hasRightToLeftLetter } = await import('../../packages/kernel/dist/bidiOrder.js');
   const mupdf = await import('../../packages/kernel/dist/mupdfRaw.js');
   const faces = { plain: 'Tinos-Regular.ttf', bold: 'Tinos-Bold.ttf' };

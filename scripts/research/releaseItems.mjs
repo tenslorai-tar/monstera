@@ -18,6 +18,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import sharp from 'sharp';
 
 import { SCAN_LINES, SCAN_NAME, SCAN_TABLE_CELLS, rtlScan, writeLayerAsBefore } from '../lib/rtlScan.mjs';
+import { RTL_RECOGNITION, refuseStaleBuild } from '../lib/buildFreshness.mjs';
 import { bindNativeEngine } from '../lib/nativeEngine.mjs';
 import { scannedCopy } from '../lib/scannedCopy.mjs';
 import { pdfiumLibrary } from '../provision/pdfium.mjs';
@@ -414,6 +415,7 @@ export async function walkRightToLeftRecognition(walk) {
   const { app, page, output, open, command, saveTo, step } = walk;
   const { openPdfium, pageText, pdfiumWriter } = await import('../../packages/kernel/dist/pdfiumFfi.js');
   const { glyphlessFont } = await import('../../packages/kernel/dist/ocrTextLayer.js');
+  refuseStaleBuild(root, RTL_RECOGNITION, 10);
   bindNativeEngine(root);
   openPdfium(pdfiumLibrary(root));
   const printed = [...SCAN_LINES.map((line) => ('bullet' in line ? `• ${line.typed}` : line.typed)), ...SCAN_TABLE_CELLS.flat()];
@@ -621,6 +623,7 @@ export async function walkScannedList(walk) {
   const items = ['Water the bed early', 'Order seeds in March', 'Check every label'];
   const saved = join(output, 'list-recognised.pdf');
   const { openPdfium, pageText, pdfiumWriter } = await import('../../packages/kernel/dist/pdfiumFfi.js');
+  refuseStaleBuild(root, RTL_RECOGNITION, 10);
   bindNativeEngine(root);
   openPdfium(pdfiumLibrary(root));
   /** Page 1's lines as PDFium reads the saved file. @param {string} path */
