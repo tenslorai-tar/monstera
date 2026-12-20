@@ -253,6 +253,15 @@ try {
   // which.
   const ACCOUNTED_COMPUTED = new Map([
     [
+      'scripts/lib/loadedOnNeed.mjs',
+      {
+        sites: 1,
+        reason:
+          'import of the kernel’s built barrel and bidiOrder.js from the dist directory kernelLoad.proof.mjs hands it — ' +
+          'the kernel, never Electron, in a child that asks what the barrel loads.',
+      },
+    ],
+    [
       'scripts/lib/loadTypeScript.mjs',
       {
         sites: 1,
