@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
 
 import {
+  PDFArray,
   PDFDict,
   PDFDocument,
   PDFHexString,
   PDFName,
   type PDFPage,
+  PDFRawStream,
   TextRenderingMode,
   beginText,
+  decodePDFRawStream,
   degrees,
   endText,
   popGraphicsState,
@@ -174,18 +177,35 @@ describe('a recognised right-to-left line', () => {
     expect([found(page, 'כתף'), found(page, 'ףתכ')]).toStrictEqual([0, 1]);
   });
 
+  /**
+   * A page's content streams, decoded and joined: what writing a recognition puts on it.
+   *
+   * WHY NOT THE WHOLE FILE, which this case pinned first: the layer's font lists every combining mark the RUNTIME's Unicode
+   * knows, as it always has, so the same writer saves other bytes under Electron's Node, whose Unicode is newer (measured
+   * 2026-12-20: U+1ACF to U+1ADD among the marks there and not under Node 24). The font is built by `glyphlessFont`, which
+   * this change does not touch; what it touches is what the page draws.
+   */
+  const contentOf = async (bytes: Uint8Array): Promise<string> => {
+    const saved = await PDFDocument.load(bytes, { updateMetadata: false });
+    const contents = saved.getPage(0).node.Contents();
+    const streams = contents instanceof PDFArray ? contents.asArray().map((ref) => saved.context.lookup(ref)) : [contents];
+    return streams.map((stream) => (stream instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1') : '')).join('\n');
+  };
+
   it.each([
-    [0, '3780084d2afccab6ba8eff25f5728ee6c9fbcc4eb61b3aaec9afaec78937d3de'],
-    [90, 'fac85eed0bb8a1608eb945c2e0dfb7773cb3164af3f46a8275eccc16da1b208a'],
-    [180, 'a3e8e70a477a9adb8ca0adb1ab6d6099e72c790434f0ecc500f002a5139baf07'],
-    [270, '43e62d003c53f8c747b523ed0cdb6b7958f94c2655621be005075097ff32b0a0'],
-  ])('a page with no such letter is the file it always was, byte for byte, turned %i degrees', async (turn, sha256) => {
+    [0, '03d8c3f2b023998bf50e527d530cbf08815ff1b567f0dc68465b9f98f33774f2'],
+    [90, '5185fd5f001cdc10bc3ba8fd47b7815f1fd7d666e03d71dd4881b5d778f75bdc'],
+    [180, 'a94ac3a2a0a542843949457b7a9a0cbf14bd505ef24a28bd540df6bca0e5d070'],
+    [270, '5fe22435bceeb6de2b0d5ad0cf11ca6e3d5373282186f443077d1d7b610ef7aa'],
+  ])('a page with no such letter draws what it always drew, turned %i degrees', async (turn, content) => {
     const document = await PDFDocument.create({ updateMetadata: false });
     const page = document.addPage([SIDE, SIDE]);
     if (turn !== 0) page.setRotation(degrees(turn));
     writeRecognisedText(page, glyphlessFont(document), rows(['Plain English, with 12 words (more or less).', 'Монстера', '• An item', '龍脈 x', 'मोन्स e •']));
-    // READ FROM THE CODE BEFORE THIS CHANGE (1f7a0afe) on these five lines, run beside the code after it, 2026-12-20.
-    expect(createHash('sha256').update(await document.save({ useObjectStreams: false })).digest('hex')).toBe(sha256);
+    // THE WHOLE FILE WAS READ FROM THE CODE BEFORE THIS CHANGE (1f7a0afe) on these five lines under Node 24, run beside the
+    // code after it, 2026-12-20, and was equal; the content pinned is that same file's, read the same day.
+    const bytes = await document.save({ useObjectStreams: false });
+    expect(createHash('sha256').update(await contentOf(bytes)).digest('hex')).toBe(content);
   });
 });
 
