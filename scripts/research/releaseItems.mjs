@@ -246,7 +246,7 @@ export async function walkOneRedaction(walk) {
     await mark(34, 480, 250, 448);
     // FROM INSIDE THE FIRST MARK'S LOWER EDGE, over the second line.
     await mark(150, 452, 260, 424);
-    await expect(page.locator('[data-annotation-kind="redact"]')).toHaveCount(2, { timeout: 30_000 });
+    await expect(page.locator('[data-annotation-kind="redact"]:visible')).toHaveCount(2, { timeout: 30_000 });
     // THE SECOND ONE SELECTED, AND THE FIRST PRESSED: the menu is the pressed one's.
     await command('Select annotations');
     const other = at(200, 432);
@@ -536,11 +536,11 @@ export async function walkRightToLeftRecognition(walk) {
     await window.getByLabel('Find', { exact: true }).fill(SCAN_NAME);
     await window.getByRole('button', { name: 'Mark matches', exact: true }).click();
     // TWO NAMES, TWO MARKS, each over its whole name.
-    await expect(page.locator('[data-annotation-kind="redact"]')).toHaveCount(2, { timeout: 30_000 });
+    await expect(page.locator('[data-annotation-kind="redact"]:visible')).toHaveCount(2, { timeout: 30_000 });
     await command('Apply redactions');
     const ask = page.getByRole('dialog', { name: 'Apply redactions', exact: true });
     await ask.getByRole('button', { name: 'Apply redactions', exact: true }).click({ timeout: 30_000 });
-    await expect(page.locator('[data-annotation-kind="redact"]')).toHaveCount(0, { timeout: 60_000 });
+    await expect(page.locator('[data-annotation-kind="redact"]:visible')).toHaveCount(0, { timeout: 60_000 });
     const path = join(output, 'hebrew-redacted.pdf');
     await saveCopy(walk, path);
     const [text = ''] = await readByPdfium(path);

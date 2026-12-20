@@ -99,6 +99,7 @@ const FROM_THE_GALLERY = [
   'dialog.markdown-import-problem',
   'dialog.merge-document',
   'dialog.ocr',
+  'dialog.ocr-again',
   'dialog.ocr-outcome',
   'dialog.open-button-file',
   'dialog.open-from-url',

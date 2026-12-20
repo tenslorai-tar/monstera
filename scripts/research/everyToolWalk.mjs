@@ -540,7 +540,9 @@ async function closeAll() {
       const id = await openDialog();
       if (id === null) break;
       // BY THE BUTTON A HAND PRESSES, which both builds draw; the release names no dialog (`DIALOG`).
-      const dontSave = page.locator(DIALOG).last().getByRole('button', { name: 'Don’t save' });
+      // OR WITHOUT ITS REDACTIONS, which a document with a mark not applied asks first: put away instead, that question
+      // cancels the close, and the tab stayed for every step after it (2026-12-20).
+      const dontSave = page.locator(DIALOG).last().getByRole('button', { name: /^(?:Don’t save|Close without applying)$/u });
       if ((await dontSave.count()) > 0) await dontSave.click();
       else await page.keyboard.press('Escape');
       await page.waitForTimeout(200);
@@ -1537,7 +1539,12 @@ for (const command of commands) {
 }
 
 // THE OWNER'S LIST OF 2026-12-19, each feature driven end to end and read back from its saved files (`releaseItems.mjs`).
-for (const run of Object.values(RELEASE_ITEMS)) await run(walk);
+// EACH WITH NOTHING ELSE OPEN: another item's document stays mounted in its tab, and what is on its pages is counted with
+// the page's on show.
+for (const run of Object.values(RELEASE_ITEMS)) {
+  await run(walk);
+  await closeAll();
+}
 
 // THE UPDATE CHECK, LIVE SINCE 2026-11-17 (ADR-0110's note): each answer it can give is a START of its own, since it runs
 // once per start, so each is an application launched over a manifest this walk writes and read through the injected
