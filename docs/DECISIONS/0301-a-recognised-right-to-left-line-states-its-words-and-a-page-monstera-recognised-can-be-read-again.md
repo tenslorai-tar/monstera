@@ -76,3 +76,21 @@ where they do not. It holds for every document and not only for a recognised one
 `ocrTypedLine.test.ts` and `statedText.test.ts` in MuPDF; `proof:rtlrecognition` in PDFium, at each rotation, the old
 writer's order as its control; a file recognised by the old writer read again; and the release walk, with a Hebrew scan of
 its own.
+
+## Decision 7, 2026-12-20 — the order of a line is asked in main too, and the algorithm is loaded there on first need
+
+**Found by `proof:kernelload` on GitHub, red on both legs.** ADR-0172 put the shaper, the subsetter and the bidirectional
+order in a host, and the proof holds `main`'s barrel to reaching none of them. This decision's writer is `main`'s: the
+recognition layer is drawn by the pdf-lib writer (§3's table), whose words a network recogniser may have answered in
+`main` itself, and the text layer's `direction` and *written by an earlier version* are read there from the page's text.
+
+- **`bidiOrder.ts` may be reached from the barrel, and `bidi-js` is not loaded by importing it.** It is loaded by the
+  first character at or past U+0590, where the first right-to-left letter is. A document with none never loads it.
+- **Shaping and subsetting stay out, as they were.** What ADR-0172 kept from `main` is HarfBuzz reading a font file a
+  document or a machine supplies, in memory the algorithm's library does not have: `bidi-js` is JavaScript over a string,
+  opens no file and takes no font. The string is already in `main`, which searches it, and is bounded by the channel that
+  brought it. So the font the layer carries is built from `sfntAssembler.ts`, which writes tables and loads nothing.
+
+**Rejected:** asking a host for each line's order. A recognition `main` fetched would cross to a host and back for a
+permutation of its own words, and the text layer would carry the algorithm's answer for every line of every page, to keep
+from `main` a computation on text it holds.

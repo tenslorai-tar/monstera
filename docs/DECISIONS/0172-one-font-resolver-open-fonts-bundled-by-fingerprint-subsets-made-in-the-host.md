@@ -255,3 +255,9 @@ family, full and PostScript names alone, so an embedded subset of an open font c
 (name 0) nor its licence (names 13 and 14). Keeping them is the direction that loses nothing, and it costs a few hundred
 bytes a font: the rebuilt table keeps records 0, 13 and 14 as the face had them. Whether embedding a subset named
 `TAG+Carlito-…` touches Carlito's Reserved Font Name stays the owner's question (the run's ledger, R3).
+
+## Note, 2026-12-20
+
+The bidirectional order alone may also be asked in `main`, its library loaded on first need:
+[ADR-0301](0301-a-recognised-right-to-left-line-states-its-words-and-a-page-monstera-recognised-can-be-read-again.md)'s
+Decision 7. Shaping and subsetting are made in a host, as decided here.
