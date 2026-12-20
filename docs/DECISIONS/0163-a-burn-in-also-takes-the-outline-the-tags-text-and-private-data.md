@@ -177,3 +177,11 @@ The rule, as the owner set it:
 What this costs, said plainly: a kept bookmark's name can still say what was removed, even though it points at a page
 nothing was removed from. The tick box's note says so. Decision 5's reason, that a title can spell the redacted text,
 is unchanged; what changed is who takes that risk.
+
+## Correction, 2026-12-20: the inline statement is taken too
+
+*What remains* says an inline `/ActualText` on a burned page survives, and that reaching it needs a parser this build does
+not have. It has had one since 2026-10-06 (`textOperators.ts`, ADR-0176), and the sentence outlived its reason. Measured on
+the code before this correction: a line stating `KEPTWORD SECRETNAME`, redacted from the second word on, kept both words in
+the saved file, in the page's own content and inside a form it draws. Each statement whose glyphs changed is now cut to
+what is still shown or dropped (`statedText.ts`, [ADR-0301](0301-a-recognised-right-to-left-line-states-its-words-and-a-page-monstera-recognised-can-be-read-again.md) Decision 6).
