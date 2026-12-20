@@ -1573,6 +1573,8 @@ describe('App', () => {
         });
         // A PAGE WITH WORDS TO SELECT, so it does not also say there are none.
         expect(screen.queryByText(/so there is no text to select or search/u)).toBeNull();
+        // THE WINDOW'S BODY LOADS ON FIRST USE, compiled then: fetched here, so the wait below is for the window alone.
+        await import('./dialogs/OcrBody.js');
         fireEvent.click(screen.getByRole('button', { name: 'Recognise again…' }));
         expect(await screen.findByRole('dialog', { name: 'Recognise text' })).toBeDefined();
         expect(said()).toHaveLength(0);

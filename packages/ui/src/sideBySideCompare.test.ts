@@ -86,6 +86,7 @@ function clientFor(
         lines: (pages[page]?.lines ?? []).map((text, index) => ({ text, box: lineBox(text, index) })),
         truncated: pages[page]?.truncated ?? false,
         kind: 'text' as const,
+        ownLayer: 'none' as const,
       }),
     );
   });
