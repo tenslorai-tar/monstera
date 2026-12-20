@@ -8,6 +8,7 @@ import {
 } from '@monstera/shared';
 
 import { type ClaudeImageLimits, fitsClaudeImage } from './ocrClaude.js';
+import { lineDirection } from './bidiOrder.js';
 import type { RecognisedLine, RecognisedPage, RecognisedWord } from './ocrRecognise.js';
 import type { RecognisedCell } from './recognisedTables.js';
 
@@ -165,7 +166,7 @@ function lineOf(words: readonly RecognisedWord[]): RecognisedLine {
  * The tiles' recognitions as one page (ADR-0255 Decision 2). A word is kept from the tile whose core holds its box's
  * centre, in the displayed frame; a line keeps the words it has left. Then a line ending at a tile's right seam and one
  * starting at the next tile's left seam on the same row — their boxes overlapping by half the smaller height — are one
- * line, left to right as displayed.
+ * line, its parts in the order the line reads: left to right as displayed, and from the right in a Hebrew or Arabic line.
  */
 export function joinRecognised(
   parts: readonly { readonly core: Box; readonly page: RecognisedPage }[],
@@ -223,11 +224,13 @@ export function joinRecognised(
     if (used.has(index) || first === undefined) continue;
     used.add(index);
     let current: Kept = first;
+    const across = [first.line.words];
     for (let next = continuation(current); next !== undefined; next = continuation(current)) {
       const other = kept[next];
       if (other === undefined) break;
       used.add(next);
-      const line = lineOf([...current.line.words, ...other.line.words]);
+      across.push(other.line.words);
+      const line = lineOf(asRead(across));
       current = { tile: other.tile, line, shown: toDisplayed(line.box, transform) };
     }
     joined.push(current);
@@ -240,6 +243,12 @@ export function joinRecognised(
     confidence: words === 0 ? 0 : confidence / words,
     languages: [...languages],
   };
+}
+
+/** A line's parts, given from the left as displayed, as one run of words in the order the line reads. */
+function asRead(across: readonly (readonly RecognisedWord[])[]): RecognisedWord[] {
+  const rightToLeft = lineDirection(across.flat().map((word) => word.text).join(' ')) === 'rtl';
+  return (rightToLeft ? [...across].reverse() : across).flat();
 }
 
 /** One table a band read, its cells and where each of its rows is, in the displayed frame. */

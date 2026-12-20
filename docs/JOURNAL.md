@@ -892,6 +892,121 @@ cherry-picked Zag machines, Lingui, zustand (ADR-0005).
 
 ---
 
+## 2026-12-20 — Stage audit of `7661d135..ff3d9d22` — findings MMMMMMMMM-1 to MMMMMMMMM-8
+
+Owed before the next commit of this range's work: with it staged, the pre-commit gate read 212 files against a batch of
+200. `npm run audit:scope`: 12 commits, 194 files. The commit that writes this entry also holds the repairs of 1 to 5.
+
+**Method and coverage.** The author of the range read every line it removed from a modified proof, and drove recognition,
+selection, search, redaction, the three office exports and signed documents in the running application. **No reviewer
+other than the author read it.** The diffs of the research programs were not read again for this entry; the full walk
+this release owes executes them.
+
+**No check was loosened.** Three read like it and are not. `ocrTextLayer.test.ts` lost the case that a right-to-left run
+comes back exactly reversed: it pinned the defect. `redactionLeaks.test.ts` lost the case that an inline `/ActualText`
+survives a burn-in: it said of itself that the day it turned red it was owed a correction, and ADR-0163 carries one.
+`memorySamplerSurface.test.ts` no longer expects 0 threads with no host watched: the thread is kept, which is the fix.
+
+- **MMMMMMMMM-1 (high).** LLLLLLLLL-5 of the last audit *stated* that the bullet reader reads rows written left to right
+  only. It did not leave the others alone: a Hebrew heading's first word lost its last letter to a bullet and every word
+  after it was dropped. A limit was written down without asking what happens past it.
+- **MMMMMMMMM-2 (high).** In any PDF, a drag along a line of Hebrew selected to the end of the page (ADR-0280's correction).
+- **MMMMMMMMM-3 (high).** A redaction by search marked a right-to-left name a letter at a time and, past 4,096 letters on a
+  page, would have left the rest unmarked and said nothing.
+- **MMMMMMMMM-4 (medium).** Every box of a page's second search match and after was a match of its own (`runSearch`).
+- **MMMMMMMMM-5 (medium).** `document.pageTextLayer`'s handler dropped a field the kernel gave and the window read.
+- **MMMMMMMMM-6 (fixed inside the range).** A partial redaction left the removed words in a line's inline statement, in
+  `ac4c1003`. The released version has it.
+- **MMMMMMMMM-7 (fixed inside the range).** `textOperatorRecognised.test.ts` was red from `7661d135` to `ac4c1003`: the
+  commit that changed what a word writes ran its own files' tests and not that one. The branch was not pushed between.
+- **MMMMMMMMM-8 (open).** *Save a smaller copy*'s typed size is still not walked; it is a step of this release's walk.
+
+### 1. Fixes classified
+
+Root causes, each with its mechanism in its commit. The memory repair keeps threads alive rather than curing koffi's
+fault, which lies outside this repository; ADR-0023's correction says so and what was measured.
+
+### 2. The easy shape
+
+It is the range's subject: every recognised fixture read left to right. The hard shape found five of the eight above.
+
+### 2a. Coverage moved
+
+None to a derivation.
+
+### 3. CI
+
+`proof:rtlrecognition` is a step of both legs and needs the Hebrew model, so the workflow provisions it: without it the
+two cases that recognise a picture would report that they could not look. Nothing of this range has been pushed.
+
+### 4. Non-vacuous
+
+Seven guards switched off one at a time, each red in the file that holds it: the row's direction in the bullet reader, the
+letter in a gap, the match's number, the room's doubling, the statement held to what is shown (2 cases), Monstera's own
+layer as no text, the tiles' order.
+
+### 4a. Resolution
+
+`heapGrowth.mjs` and `repeatMemoryWalk.mjs` read a flat control, nothing opened, beside the rise they report.
+
+### 4b. Positive controls
+
+`proof:rtlrecognition`'s first case is the writer of every earlier version, which must read backwards. The walk's is an
+earlier version's file, read before anything is done to it.
+
+### 4c. Derived extents
+
+`proof:rtlrecognition` declares 9 cases as a literal.
+
+### 5. Executed or asserted
+
+Asserted only: Azure's and Claude's recognition of Hebrew, whose answers were given by a test and not by the services;
+the assistant's reading of a recognised page, which takes the same lines the search does; printing a signed document.
+
+### 6. Architecture
+
+ADR-0300, ADR-0301 and the corrections to ADR-0023 and ADR-0280 each precede the code they decide, in their own commits.
+
+### 7. Documents
+
+`FEATURES.md` still said both right-to-left samples come back in visual order, and that CI provisions English alone; both
+bodies are corrected. A sweep for *visual order* finds no other statement about recognition.
+
+## 2026-12-20 — Correction: recognised Hebrew and Arabic were written backwards, and what stood on that
+
+**The entry of 2026-09-11 is corrected.** It read the layer's two right-to-left samples coming back "in visual order" as
+the order a page has, and left it there. A word typed was not found in any recognised Hebrew or Arabic page, in Monstera or
+in a browser, from that day to 1.1.2615.0. The cause: the layer wrote a word's letters left to right across its box, and
+every reader reverses such letters. ADR-0301 holds the fix and what was measured in choosing it.
+
+**Then the real application was run on a scan, and each step found one more thing no case had**, because no case anywhere
+had a right-to-left letter in it:
+
+| what a person does | what happened | cause |
+|---|---|---|
+| recognise a heading whose first word ends in ם | `□ סיכו`, its other words gone | item 4 of this list: a row's bullet was looked for at its left; a Hebrew row begins at its right |
+| search a phrase over a code | not found across it | Tesseract puts U+200E and U+200F round a left-to-right part |
+| mark a name for redaction | a mark a letter, ink left between them | `stext-search.c` joins a letter's box to the last only where it runs left to right |
+| the same, the second match | each letter a match of its own | our binding read the match NUMBER as a flag for a match's first box |
+| the same, a page of names | would stop unsaid | the engine's limit counts boxes; ours counted matches |
+| drag along one line | the page selected to its end | ADR-0280's advances are negative there, so every point meant the first letter. **In any PDF, not only a scan** |
+| read a very large page with Claude | a line's halves swapped | tiles joined left to right |
+
+**And one that has nothing to do with Hebrew**, met by asking what else holds a line's words: a redaction over part of a
+line whose content states its text (`/ActualText`, `/Alt`, `/E` on the marked span) left the removed words in the saved
+file. Any PDF; in the released version too. `statedText.ts` holds each statement to what is still shown.
+
+**The last drop was between two green halves once more.** The kernel said which way a line runs, the window laid it out by
+that, both proven, and the handler that rebuilds a line field by field did not name the new field. `textLayerWire.ts` now
+fails to compile on a field nobody named.
+
+**Not ours to fix, said to the owner:** PDFium turns a bracket between two Hebrew words round and shows a found word by its
+whole line; PDF.js finds a word and not a phrase; Poppler reverses the words of any stated Hebrew line, as it did the old
+layer's; and the recogniser reads *MRI* in a Hebrew line as two Hebrew words, with both languages chosen.
+
+**Transferable:** *ask what every fixture holds constant.* The cases of every reader in that table drew lines running left
+to right, so which way a line runs was an input none of them asked about, and each passed.
+
 ## 2026-12-20 — Memory that grew with every document: two causes, both the application's
 
 The walk of 1.1.2616.0 read about 0.6 GB at its start and 3.7 GB eighty minutes later. `repeatMemoryWalk.mjs` repeats one

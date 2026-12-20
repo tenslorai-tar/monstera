@@ -168,6 +168,20 @@ describe('the Azure recogniser', () => {
     expect(asked.slice(1)).toStrictEqual([POLL_URL, POLL_URL, POLL_URL]);
   });
 
+  it('answers the words as typed, without the marks a service puts round a part that runs the other way', async () => {
+    const [left, right] = [String.fromCodePoint(0x200e), String.fromCodePoint(0x200f)];
+    const { fetchImpl } = service(accepted(), [
+      polled('succeeded', [
+        {
+          words: [{ content: `${left}DEMO-1${right}`, polygon: polygon(40, 20, 160, 40), confidence: 0.96 }],
+          lines: [{ content: `${left}DEMO-1${right}`, polygon: polygon(40, 20, 160, 40) }],
+        },
+      ]),
+    ]);
+    const read = await recogniseThroughAzure(CREDENTIALS, { png: PNG, ...FRAME, fetchImpl }, INSTANT);
+    expect(read.lines.map((line) => [line.text, ...line.words.map((word) => word.text)])).toStrictEqual([['DEMO-1', 'DEMO-1']]);
+  });
+
   it('PUTS THE WORD WHERE IT WAS DRAWN, in PDF user space', async () => {
     // A word in the raster's upper area: pixels run down, PDF user space runs
     // up, so y 20–40 of a 300-tall crop is user y 260–280.

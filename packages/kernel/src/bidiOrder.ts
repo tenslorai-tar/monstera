@@ -331,6 +331,17 @@ export function hasRightToLeftLetter(text: string): boolean {
   return Array.from(text).some(isRightToLeftLetter);
 }
 
+/**
+ * A recogniser's text without the characters that only say which way text runs: the marks, embeddings and isolates.
+ *
+ * Tesseract writes them round a left-to-right part of a right-to-left line (measured 2026-12-20: `DEMO-2026-001` in a
+ * Hebrew line came back between U+200E and U+200F, and a whole English line of the same page too). They are drawn by
+ * nothing and typed by nobody, and a phrase across one is not found by its words. The joiners are kept: they are spelling.
+ */
+export function withoutDirectionMarks(text: string): string {
+  return text.replaceAll(/[\u{200E}\u{200F}\u{061C}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu, '');
+}
+
 /** The classes MuPDF gives no direction of their own (`guess_bidi_level`, `pdf-op-run.c` 1.28.0). */
 const DIRECTION_BEFORE: ReadonlySet<BidiCharTypeName> = new Set(['CS', 'NSM', 'BN', 'B', 'S', 'WS', 'ON']);
 

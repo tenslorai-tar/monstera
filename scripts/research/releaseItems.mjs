@@ -12,10 +12,14 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts, beginText, endText, setFontAndSize, setTextMatrix, setTextRenderingMode, showText } from '@cantoo/pdf-lib';
 import { expect } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 
-import { writesDone, writesLanded } from './liveWalk.mjs';
+import { SCAN_LINES, SCAN_NAME, SCAN_TABLE_CELLS, rtlScan, writeLayerAsBefore } from '../lib/rtlScan.mjs';
+import { bindNativeEngine } from '../lib/nativeEngine.mjs';
+import { pdfiumLibrary } from '../provision/pdfium.mjs';
+import { root, writesDone, writesLanded } from './liveWalk.mjs';
 import { savedMarks, savedWords } from './savedPdf.mjs';
 import { signAndSave, walkCertificate } from './walkSigning.mjs';
 
@@ -398,9 +402,231 @@ export async function walkSignedDocuments(walk) {
   });
 }
 
+/**
+ * Hebrew recognised and read in the order it was typed (ADR-0301), by the app and by PDFium, which is the viewer in Chrome
+ * and Edge; and a file an earlier version recognised read again, beside pages whose text is not Monstera's to replace.
+ *
+ * @param {Walk} walk
+ */
+export async function walkRightToLeftRecognition(walk) {
+  const { app, page, output, open, command, saveTo, step } = walk;
+  const { openPdfium, pageText, pdfiumWriter } = await import('../../packages/kernel/dist/pdfiumFfi.js');
+  const { glyphlessFont } = await import('../../packages/kernel/dist/ocrTextLayer.js');
+  bindNativeEngine(root);
+  openPdfium(pdfiumLibrary(root));
+  const printed = [...SCAN_LINES.map((line) => ('bullet' in line ? `• ${line.typed}` : line.typed)), ...SCAN_TABLE_CELLS.flat()];
+  const backwards = Array.from(SCAN_NAME.split(' ')[1] ?? '').reverse().join('');
+
+  /** Every page's text as PDFium reads the saved file. @param {string} path */
+  const readByPdfium = async (path) => {
+    const session = await pdfiumWriter.open(new Uint8Array(readFileSync(path)));
+    try {
+      const pages = (await PDFDocument.load(readFileSync(path), { updateMetadata: false })).getPageCount();
+      const texts = [];
+      for (let at = 0; at < pages; at += 1) texts.push((await pageText(session, at)).replaceAll('\r', ''));
+      return texts;
+    } finally {
+      await pdfiumWriter.close(session);
+    }
+  };
+  /** @param {string} text @param {string} words */
+  const times = (text, words) => text.split(words).length - 1;
+  /** The recognition's window with Hebrew and English chosen, and its way on pressed. */
+  const recognise = async () => {
+    const window = page.getByRole('dialog', { name: 'Recognise text', exact: true });
+    await expect(window).toBeVisible({ timeout: 30_000 });
+    for (const language of ['heb', 'eng']) await window.locator(`[data-ocr-language="${language}"]`).check();
+    await window.getByRole('button', { name: 'Recognise', exact: true }).click();
+  };
+  /** What the app says once it has read, with the window answered. */
+  const told = async () => {
+    const window = page.getByRole('dialog', { name: 'Recognition', exact: true });
+    await expect(window).toBeVisible({ timeout: 180_000 });
+    const said = (await window.innerText()).replaceAll(/\s+/gu, ' ');
+    await window.getByRole('button', { name: 'OK', exact: true }).click();
+    await expect(window).toHaveCount(0);
+    return said;
+  };
+  /** The find bar's count for `words` across the document. @param {string} words */
+  const found = async (words) => {
+    await page.keyboard.press('Control+F');
+    await page.locator('[data-find-input]').fill(words);
+    await page.getByRole('button', { name: 'Search all pages', exact: true }).click();
+    const said = page.locator('.m-find-bar').getByText(/in this document/u).first();
+    await expect(said).toBeVisible({ timeout: 60_000 });
+    const text = await said.innerText();
+    await page.keyboard.press('Escape');
+    return /Nothing/u.test(text) ? 0 : Number.parseInt(text.replaceAll(/\D/gu, ''), 10);
+  };
+  const saved = join(output, 'hebrew-recognised.pdf');
+
+  await step('HEBREW: a scan recognised and saved; READ BACK every line as printed, its name twice, its bullets at the right', async () => {
+    const scan = join(output, 'input-hebrew.pdf');
+    writeFileSync(scan, (await rtlScan(root)).bytes);
+    await open(scan);
+    await command('Make scanned pages searchable');
+    await recognise();
+    await told();
+    await saveCopy(walk, saved);
+    const [text = ''] = await readByPdfium(saved);
+    expect(printed.filter((typed) => !text.includes(typed))).toStrictEqual([]);
+    expect([times(text, SCAN_NAME), times(text, backwards)]).toStrictEqual([2, 0]);
+    return { text };
+  });
+
+  await step('HEBREW: the saved file reopened; its words found, a line selected and copied as typed, Edit text offers it as typed', async () => {
+    await open(saved);
+    expect([await found(SCAN_NAME), await found('15/06/2026'), await found(backwards)]).toStrictEqual([2, 1, 0]);
+    const line = page.locator('[data-text-layer="0"]:visible [data-text-line]', { hasText: `שם: ${SCAN_NAME}` }).first();
+    await line.scrollIntoViewIfNeeded();
+    const box = await line.boundingBox();
+    if (box === null) throw new Error('the line is not drawn');
+    await app.evaluate(({ clipboard }) => clipboard.writeText('nothing copied'));
+    // FROM ITS RIGHT END TO ITS LEFT, as a hand selects a line of Hebrew.
+    await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 1, box.y + box.height / 2, { steps: 15 });
+    await page.mouse.up();
+    await page.keyboard.press('Control+C');
+    const clipboard = () => app.evaluate(({ clipboard: held }) => held.readText());
+    await expect.poll(clipboard, { timeout: 10_000 }).not.toBe('nothing copied');
+    const copied = (await clipboard()).trim();
+    expect(copied).toBe(`שם: ${SCAN_NAME}`);
+    // THE BLOCK UNDER THAT LINE opened in the editor, which shows the words it was given.
+    await command('Edit text on the page');
+    const blocks = page.locator('[data-text-edit-layer="0"] [data-text-block]');
+    await expect(blocks.first()).toBeVisible({ timeout: 60_000 });
+    await page.mouse.click(box.x + box.width - 20, box.y + box.height / 2);
+    const surface = page.locator('[data-kit-surface]');
+    await expect(surface).toBeVisible({ timeout: 30_000 });
+    const offered = (await surface.innerText()).replaceAll(/\s+/gu, ' ');
+    await page.keyboard.press('Escape');
+    await expect(surface).toHaveCount(0, { timeout: 30_000 });
+    await command('Edit text on the page');
+    expect([offered.includes(`שם: ${SCAN_NAME}`), offered.includes(backwards)]).toStrictEqual([true, false]);
+    return { copied, offered };
+  });
+
+  await step('HEBREW: exported to Word, PowerPoint and Excel; READ BACK the name, the list and the table’s cells as typed', async () => {
+    await open(saved);
+    /** @type {Record<string, number>} */
+    const held = {};
+    for (const [title, name] of /** @type {const} */ ([['Export to Word…', 'hebrew.docx'], ['Export to PowerPoint…', 'hebrew.pptx']])) {
+      const path = join(output, name);
+      await saveTo(path);
+      await command(title);
+      await page.getByRole('dialog').getByRole('button', { name: 'Choose where to save…', exact: true }).click();
+      await expect.poll(() => existsSync(path) && readFileSync(path).length > 0, { timeout: 120_000 }).toBe(true);
+      await page.waitForTimeout(1000);
+      const text = officeText(path);
+      held[name] = times(text, SCAN_NAME);
+      expect([name, times(text, SCAN_NAME), times(text, backwards), text.includes('לשתות הרבה מים')]).toStrictEqual([name, 2, 0, true]);
+    }
+    const sheet = join(output, 'hebrew.xlsx');
+    await saveTo(sheet);
+    await command('Export tables to Excel…');
+    const window = page.getByRole('dialog', { name: 'Export tables to Excel' });
+    await expect(window).toBeVisible({ timeout: 30_000 });
+    await window.getByRole('button', { name: 'Choose where to save…' }).click();
+    await expect.poll(() => existsSync(sheet) && readFileSync(sheet).length > 0, { timeout: 120_000 }).toBe(true);
+    await page.waitForTimeout(1000);
+    const cells = officeText(sheet);
+    expect(SCAN_TABLE_CELLS.flat().filter((cell) => !cells.includes(cell))).toStrictEqual([]);
+    return held;
+  });
+
+  await step('HEBREW: the name marked by search and burned in; READ BACK neither copy in the text, the rest of its lines kept', async () => {
+    await open(saved);
+    await command('Mark matches for redaction');
+    const window = page.getByRole('dialog', { name: 'Mark matches for redaction', exact: true });
+    await window.getByLabel('Find', { exact: true }).fill(SCAN_NAME);
+    await window.getByRole('button', { name: 'Mark matches', exact: true }).click();
+    // TWO NAMES, TWO MARKS, each over its whole name.
+    await expect(page.locator('[data-annotation-kind="redact"]')).toHaveCount(2, { timeout: 30_000 });
+    await command('Apply redactions');
+    const ask = page.getByRole('dialog', { name: 'Apply redactions', exact: true });
+    await ask.getByRole('button', { name: 'Apply redactions', exact: true }).click({ timeout: 30_000 });
+    await expect(page.locator('[data-annotation-kind="redact"]')).toHaveCount(0, { timeout: 60_000 });
+    const path = join(output, 'hebrew-redacted.pdf');
+    await saveCopy(walk, path);
+    const [text = ''] = await readByPdfium(path);
+    expect([text.includes('דנה'), times(text, 'לדוגמה'), text.includes('הסכום עבור'), text.includes('15/06/2026')]).toStrictEqual([false, 1, true, true]);
+    // AND THE PICTURE: recognised afresh, it holds no name to be read.
+    await command('Make scanned pages searchable');
+    await recognise();
+    await page.getByRole('dialog', { name: 'Pages already recognised', exact: true }).getByRole('button', { name: 'Read all again', exact: true }).click({ timeout: 60_000 });
+    await told();
+    const again = join(output, 'hebrew-redacted-read-again.pdf');
+    await saveCopy(walk, again);
+    const [picture = ''] = await readByPdfium(again);
+    // THE WORD AFTER THE SECOND NAME is still read beside the black box, so the picture was read at all.
+    expect([picture.includes('דנה'), picture.includes('שולם')]).toStrictEqual([false, true]);
+    return { text, picture };
+  });
+
+  await step('EARLIER LAYER: a file an earlier version recognised says so once; its pages read again and READ BACK as typed, each word once, and no other page’s text touched', async () => {
+    const path = join(output, 'input-hebrew-earlier.pdf');
+    const { bytes, lines } = await rtlScan(root);
+    const document = await PDFDocument.load(bytes, { updateMetadata: false });
+    const picture = document.getPage(0);
+    // FOUR PAGES: one an earlier version read, one of real text, one another program gave hidden text, and a scan not read.
+    const helvetica = await document.embedFont(StandardFonts.Helvetica);
+    document.addPage([612, 792]).drawText('Real text of the document', { font: helvetica, size: 16, x: 60, y: 700 });
+    const [other, fresh] = await document.copyPages(await PDFDocument.load(bytes, { updateMetadata: false }), [0, 0]);
+    if (other === undefined || fresh === undefined) throw new Error('the scan was not copied');
+    document.addPage(other);
+    document.addPage(fresh);
+    other.pushOperators(...hiddenWords(other, helvetica, OTHERS));
+    writeLayerAsBefore(picture, glyphlessFont(document), lines);
+    writeFileSync(path, await document.save({ useObjectStreams: false }));
+    // THE CONTROL: what the file says before anything is done to it.
+    const [before = ''] = await readByPdfium(path);
+    expect([times(before, SCAN_NAME), times(before, backwards) > 0]).toStrictEqual([0, true]);
+
+    await open(path);
+    const said = page.getByText(/was recognised by an earlier version of Monstera/u);
+    await expect(said).toHaveCount(1, { timeout: 60_000 });
+    await page.getByRole('button', { name: 'Recognise again…', exact: true }).click();
+    await recognise();
+    const question = page.getByRole('dialog', { name: 'Pages already recognised', exact: true });
+    await expect(question).toContainText('One scanned page has not been read yet', { timeout: 60_000 });
+    const asked = (await question.innerText()).replaceAll(/\s+/gu, ' ');
+    await question.getByRole('button', { name: 'Read all again', exact: true }).click();
+    const outcome = await told();
+    const read = join(output, 'hebrew-earlier-read-again.pdf');
+    await saveCopy(walk, read);
+    const [first = '', real = '', hidden = '', last = ''] = await readByPdfium(read);
+    for (const text of [first, last]) expect([times(text, SCAN_NAME), times(text, backwards), times(text, '15/06/2026')]).toStrictEqual([2, 0, 1]);
+    expect([real.trim(), hidden.trim()]).toStrictEqual(['Real text of the document', OTHERS.join('\n')]);
+    // OPENED AGAIN, it has nothing left to say.
+    await open(read);
+    await page.waitForTimeout(3000);
+    await expect(said).toHaveCount(0);
+    return { asked, outcome };
+  });
+}
+
+/** A page's worth of words, since a few over a picture are a photograph with a caption and not a page that has its text. */
+const OTHERS = Array.from({ length: 18 }, (_, row) => `Hidden words of another program, line ${String(row + 1)} of its page`);
+
+/** `rows` written on a page as another program's recognition leaves them: in its own font, neither filled nor stroked. @param {import('@cantoo/pdf-lib').PDFPage} page @param {import('@cantoo/pdf-lib').PDFFont} font @param {readonly string[]} rows */
+function hiddenWords(page, font, rows) {
+  const name = page.node.newFontDictionary('Hidden', font.ref);
+  return [beginText(), setTextRenderingMode(3), setFontAndSize(name, 14), ...rows.flatMap((words, row) => [setTextMatrix(1, 0, 0, 1, 60, 740 - row * 36), showText(font.encodeText(words))]), endText()];
+}
+
+/** The text of every part of an office file, each paragraph or cell on its own line. @param {string} path */
+function officeText(path) {
+  return Object.entries(unzipSync(new Uint8Array(readFileSync(path))))
+    .filter(([name]) => name.endsWith('.xml'))
+    .map(([, part]) => strFromU8(part).replaceAll(/<\/(?:w:p|a:p|si|c)>/gu, '\n').replaceAll(/<[^>]+>/gu, ''))
+    .join('\n');
+}
+
 /** Every item's steps by the name `releaseItemsWalk.mjs` takes. @type {Readonly<Record<string, (walk: Walk) => Promise<void>>>} */
 export const RELEASE_ITEMS = {
   'picture-watermark': walkPictureWatermark,
   'one-redaction': walkOneRedaction,
   'signed-documents': walkSignedDocuments,
+  'right-to-left-recognition': walkRightToLeftRecognition,
 };

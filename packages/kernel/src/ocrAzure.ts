@@ -2,6 +2,7 @@ import type { OcrLanguage } from '@monstera/contract';
 import type { PdfPoint, Rotation } from '@monstera/shared';
 import { onOrigin, pageTransform, serviceOrigin, toPdf, viewportPoint } from '@monstera/shared';
 
+import { withoutDirectionMarks } from './bidiOrder.js';
 import { credentialedFetch } from './credentialedFetch.js';
 import type { RecognisedLine, RecognisedPage, RecognisedWord } from './ocrRecognise.js';
 import { type PlacedTables, placedTables } from './recognisedTables.js';
@@ -579,7 +580,7 @@ export async function readTablesThroughAzure(
         column: whole(cell.columnIndex),
         rowSpan: whole(cell.rowSpan, 1),
         columnSpan: whole(cell.columnSpan, 1),
-        text: typeof cell.content === 'string' ? cell.content : '',
+        text: typeof cell.content === 'string' ? withoutDirectionMarks(cell.content) : '',
       })),
     ),
     bounds.maxCells,
@@ -615,7 +616,7 @@ export async function recogniseThroughAzure(
     const corners = cornersOf(word.polygon);
     if (corners === null || typeof word.content !== 'string') continue;
     words.push({
-      text: word.content,
+      text: withoutDirectionMarks(word.content),
       box: boxOf(corners, toPage),
       // THE SERVICE'S SCALE IS 0 TO 1 and a `RecognisedWord`'s is 0 to 100, so
       // this is a unit conversion rather than a rescaling of somebody's
@@ -630,7 +631,7 @@ export async function recogniseThroughAzure(
     if (corners === null || typeof line.content !== 'string') continue;
     const box = boxOf(corners, toPage);
     lines.push({
-      text: line.content,
+      text: withoutDirectionMarks(line.content),
       box,
       // THE WORDS THIS LINE CONTAINS, by geometry, because the service answers
       // the two lists SEPARATELY and joins them by `spans` into a flat string

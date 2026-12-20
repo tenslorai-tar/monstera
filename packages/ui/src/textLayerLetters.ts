@@ -90,6 +90,32 @@ export function letterRun(letters: LineLetters | undefined, textLength: number, 
 }
 
 /**
+ * Where a line the browser lays out itself stands (one with a right-to-left letter in it, ADR-0280's correction of
+ * 2026-12-20): its box on screen, turned as the line is. `letters` gives the angle alone, to the nearest quarter turn,
+ * since the box is upright whatever the line is.
+ */
+export function boxPlacement(
+  letters: LineLetters | undefined,
+  box: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
+  rightToLeft: boolean,
+  page: OverlayPage,
+): { readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly turn: number } {
+  if (letters === undefined) return { ...box, turn: 0 };
+  const start = enginePointOnScreen(letters.origin, page);
+  const on = enginePointOnScreen({ x: letters.origin.x + letters.direction.x, y: letters.origin.y + letters.direction.y }, page);
+  const quarters = Math.round(Math.atan2(on.y - start.y, on.x - start.x) / (Math.PI / 2)) & 3;
+  if (quarters === 0) return { ...box, turn: 0 };
+  const [width, height] = quarters === 2 ? [box.width, box.height] : [box.height, box.width];
+  const [right, bottom] = [box.left + box.width, box.top + box.height];
+  // THE CORNER THE TURN LEAVES WHERE IT IS is the line's top at the side it begins: the fit's own origin. Here is where
+  // that corner of the turned line is on screen, and the element is laid with the same corner there.
+  const starts = { 1: { x: right, y: box.top }, 2: { x: right, y: bottom }, 3: { x: box.left, y: bottom } } as const;
+  const ends = { 1: { x: right, y: bottom }, 2: { x: box.left, y: bottom }, 3: { x: box.left, y: box.top } } as const;
+  const corner = (rightToLeft ? ends : starts)[quarters as 1 | 2 | 3];
+  return { left: rightToLeft ? corner.x - width : corner.x, top: corner.y, width, height, turn: (quarters * Math.PI) / 2 };
+}
+
+/**
  * RULE (ii): the caret a point means on a line, from the engine's letters: the boundary nearest the point along the line,
  * so a point on a letter's first half is before it and on its second half after it. Before the first letter is 0, past
  * the last is the text's length. A pair's second unit advances 0, so the caret never lands between its two halves.

@@ -231,6 +231,8 @@ export interface ShimPlacedLine {
     readonly size: number;
     readonly advances: readonly number[];
   };
+  /** Which way it runs, as the kernel says of a line with a right-to-left letter in it; absent for any other. */
+  readonly direction?: 'ltr' | 'rtl';
 }
 
 /**
@@ -2478,8 +2480,8 @@ export function createBrowserShim(options: BrowserShimOptions = {}): BrowserShim
         ok({
           version: asDocVersion(current),
           lines: kept.map((text, index) => {
-            const letters = options.documentPageLines?.has(docId) === true ? undefined : placed?.[page]?.[index]?.letters;
-            return { text, box: boxOf(docId, page, index), ...(letters === undefined ? {} : { letters }) };
+            const { letters, direction } = (options.documentPageLines?.has(docId) === true ? undefined : placed?.[page]?.[index]) ?? {};
+            return { text, box: boxOf(docId, page, index), ...(letters === undefined ? {} : { letters }), ...(direction === undefined ? {} : { direction }) };
           }),
           // The same one-past-the-limit honesty the kernel has, so a shim answer
           // and a real one disagree about nothing a test could come to rely on.

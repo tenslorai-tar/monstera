@@ -635,8 +635,13 @@ jobs:
       - name: Prove a scanned list's bullets are read as bullets
         run: node scripts/ci/annotate.mjs scripts/proofs/scanBullets.proof.mjs
 
+      # THE SECOND MODEL, 483,854 bytes, for the two cases below that recognise a picture of
+      # Hebrew: a defect in how such a line is read was found on one and by nothing else.
+      - name: Provision the Hebrew OCR model
+        run: node scripts/ci/annotate.mjs scripts/provision/tessdata.mjs --only=heb
+
       # ADR-0301: Hebrew and Arabic as a recognition writes them, read by the engine
-      # Chrome and Edge show a PDF with, at each rotation. No model is needed.
+      # Chrome and Edge show a PDF with, at each rotation; and a picture of Hebrew recognised.
       - name: Prove a recognised right-to-left line reads as it was typed
         run: node scripts/ci/annotate.mjs scripts/proofs/rtlRecognition.proof.mjs
 

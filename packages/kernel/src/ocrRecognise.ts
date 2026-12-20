@@ -9,6 +9,7 @@ import { ColorSpace, Matrix, Rect } from './mupdfRaw.js';
 
 import type { MupdfSession } from './engineSeam.js';
 import { withDocument } from './mupdfWriter.js';
+import { lineDirection, withoutDirectionMarks } from './bidiOrder.js';
 import { displayedBox } from './pageBoxes.js';
 import { ENGINE_SCAN_TABLE_CELLS_MAX } from './host/engineChannels.js';
 import { type ListMarker, type MarkerRow, listMarkersOf } from './listMarkers.js';
@@ -443,11 +444,12 @@ interface JsonTree {
  * answers blocks, paragraphs, lines and words with a box on each. What the engine cannot answer is a list's bullet, whose
  * character no model holds, so each line's first mark is read from the raster itself (`listMarkers.ts`).
  */
-function linesOf(tree: JsonTree, toPdf: MupdfMatrix, grey: GreyRaster, from: number): RecognisedLine[] {
+function linesOf(answer: JsonTree, toPdf: MupdfMatrix, grey: GreyRaster, across: Across): RecognisedLine[] {
+  const tree = asTyped(answer);
   const read = (tree.blocks ?? [])
     .flatMap((block) => block.paragraphs ?? [])
     .flatMap((paragraph) => paragraph.lines ?? [])
-    .map((line) => ({ line, row: rowOf(line, from) }));
+    .map((line) => ({ line, row: rowOf(line, across) }));
   const bullets = listMarkersOf(grey, read.map(({ row }) => row));
   return read.flatMap(({ line, row }, at): RecognisedLine[] => {
     if (line.bbox === undefined) return [];
@@ -460,11 +462,11 @@ function linesOf(tree: JsonTree, toPdf: MupdfMatrix, grey: GreyRaster, from: num
       words.push({ text: bullet.character, box: toPdfSpace(box, toPdf), confidence: BULLET_CONFIDENCE });
     }
     for (const each of line.words ?? []) {
-      const word = bullet === null || bullet.leftOut ? each : withoutBullet(each, bullet.box);
+      const word = bullet === null || bullet.leftOut ? each : withoutBullet(each, bullet.box, row?.rightToLeft === true);
       if (word?.bbox === undefined || word.text === undefined) continue;
       words.push({ text: word.text, box: toPdfSpace(word.bbox, toPdf), confidence: word.confidence ?? 0 });
     }
-    const bbox = bullet === null ? line.bbox : { ...line.bbox, x0: Math.min(line.bbox.x0, bullet.box.x0) };
+    const bbox = bullet === null ? line.bbox : { ...line.bbox, x0: Math.min(line.bbox.x0, bullet.box.x0), x1: Math.max(line.bbox.x1, bullet.box.x1) };
     return [{ text: bullet === null ? (line.text ?? '') : words.map((word) => word.text).join(' '), box: toPdfSpace(bbox, toPdf), words }];
   });
 }
@@ -472,27 +474,63 @@ function linesOf(tree: JsonTree, toPdf: MupdfMatrix, grey: GreyRaster, from: num
 /** What a bullet read from its shape reports as its confidence: the shape was measured and matched, not guessed at. */
 const BULLET_CONFIDENCE = 90;
 
-/** A line as the bullet reader measures it, or `null` where the engine stated no row for it. `from` is the left edge of the rectangle read. */
-function rowOf(line: JsonLine, from: number): MarkerRow | null {
-  const first = line.words?.find((word) => word.bbox !== undefined)?.bbox;
+/** The left and the right edge of the rectangle that was read, in the raster's pixels. */
+interface Across {
+  readonly left: number;
+  readonly right: number;
+}
+
+/**
+ * The engine's answer with every line, word and letter as typed: without the direction marks it puts round a part that
+ * runs the other way ({@link withoutDirectionMarks}), and without a word that was nothing else.
+ */
+function asTyped(tree: JsonTree): JsonTree {
+  const typed = <T extends { readonly text?: string }>(each: T): T => (each.text === undefined ? each : { ...each, text: withoutDirectionMarks(each.text) });
+  const said = (each: { readonly text?: string }): boolean => each.text !== '';
+  const words = (line: JsonLine): JsonWord[] =>
+    (line.words ?? []).map((word) => ({ ...typed(word), ...(word.symbols === undefined ? {} : { symbols: word.symbols.map(typed).filter(said) }) })).filter(said);
+  return {
+    blocks: (tree.blocks ?? []).map((block) => ({
+      paragraphs: (block.paragraphs ?? []).map((paragraph) => ({ lines: (paragraph.lines ?? []).map((line) => ({ ...typed(line), words: words(line) })) })),
+    })),
+  };
+}
+
+/** A line as the bullet reader measures it, or `null` where the engine stated no row for it. */
+function rowOf(line: JsonLine, across: Across): MarkerRow | null {
+  const boxed = (line.words ?? []).filter((word) => word.bbox !== undefined);
+  const rightToLeft = lineDirection(line.text ?? '') === 'rtl';
+  // WHERE THE LINE BEGINS is its right end in Hebrew and Arabic, whatever order its words were answered in.
+  const word = rightToLeft ? boxed.reduce<JsonWord | undefined>((best, each) => ((each.bbox?.x1 ?? 0) > (best?.bbox?.x1 ?? -1) ? each : best), undefined) : boxed[0];
+  const first = word?.bbox;
   if (first === undefined || line.baseline === undefined) return null;
   const { rowHeight, ascenders = 0, descenders = 0 } = line.rowAttributes ?? {};
   if (rowHeight === undefined) return null;
   const { x0, y0, x1, y1 } = line.baseline;
   // THE BASELINE AT THE LINE'S START, which on a tilted page is not where it is at the line's end.
-  const baseline = x1 > x0 ? y0 + ((y1 - y0) * (first.x0 - x0)) / (x1 - x0) : y0;
-  return { from, start: first.x0, end: first.x1, top: first.y0, foot: first.y1, baseline, xHeight: rowHeight - ascenders - descenders };
+  const [start, end] = rightToLeft ? [first.x1, first.x0] : [first.x0, first.x1];
+  const baseline = x1 > x0 ? y0 + ((y1 - y0) * (start - x0)) / (x1 - x0) : y0;
+  const from = rightToLeft ? across.right : across.left;
+  return { from, start, end, top: first.y0, foot: first.y1, baseline, xHeight: rowHeight - ascenders - descenders, rightToLeft, read: word?.text ?? '' };
 }
 
 /**
  * A word without the characters the engine answered for a bullet: the ones standing in the bullet's box. `undefined` where
  * that is all of it, and the rest of the word where the bullet was read as its first letters.
  */
-function withoutBullet(word: JsonWord, bullet: ListMarker['box']): JsonWord | undefined {
+function withoutBullet(word: JsonWord, bullet: ListMarker['box'], rightToLeft: boolean): JsonWord | undefined {
   const { bbox } = word;
-  if (bbox === undefined || bbox.x0 >= bullet.x1) return word;
-  const kept = (word.symbols ?? []).filter((symbol) => symbol.bbox !== undefined && (symbol.bbox.x0 + symbol.bbox.x1) / 2 > bullet.x1);
+  if (bbox === undefined || (rightToLeft ? bbox.x1 <= bullet.x0 : bbox.x0 >= bullet.x1)) return word;
+  const kept = (word.symbols ?? []).filter((symbol) => {
+    if (symbol.bbox === undefined) return false;
+    const middle = (symbol.bbox.x0 + symbol.bbox.x1) / 2;
+    return rightToLeft ? middle < bullet.x0 : middle > bullet.x1;
+  });
   if (kept.length === 0) return undefined;
+  if (rightToLeft) {
+    const x1 = Math.min(bullet.x0 - 1, Math.max(...kept.map((symbol) => symbol.bbox?.x1 ?? bbox.x1)));
+    return { ...word, text: kept.map((symbol) => symbol.text ?? '').join(''), bbox: { ...bbox, x1: Math.max(x1, bbox.x0 + 1) } };
+  }
   const x0 = Math.max(bullet.x1 + 1, Math.min(...kept.map((symbol) => symbol.bbox?.x0 ?? bbox.x0)));
   return { ...word, text: kept.map((symbol) => symbol.text ?? '').join(''), bbox: { ...bbox, x0: Math.min(x0, bbox.x1 - 1) } };
 }
@@ -687,7 +725,7 @@ export async function recognisePage(
     // THE REGION NARROWS THE RECOGNITION, not the image (see `OcrRequest.region`).
     // Set after the image and before `Recognize`, which is the only order
     // Tesseract accepts: the rectangle is measured against the image it is holding.
-    let from = 0;
+    let across: Across = { left: 0, right: raster.width };
     if (request.region !== undefined) {
       const rect = toRasterRect(request.region, raster.toRaster, raster);
       if (rect.width === 0 || rect.height === 0) {
@@ -698,10 +736,10 @@ export async function recognisePage(
         );
       }
       api.SetRectangle(rect.left, rect.top, rect.width, rect.height);
-      from = rect.left;
+      across = { left: rect.left, right: rect.left + rect.width };
     }
     api.Recognize(null);
-    const lines = linesOf(JSON.parse(api.GetJSONText()) as JsonTree, raster.toPdf, raster.grey, from);
+    const lines = linesOf(JSON.parse(api.GetJSONText()) as JsonTree, raster.toPdf, raster.grey, across);
     let confidence = api.MeanTextConf();
 
     // EACH RULED CELL THE PAGE READ LEFT EMPTY, READ AS ITS OWN RECTANGLE. Tesseract's layout analysis takes a fully
@@ -714,7 +752,7 @@ export async function recognisePage(
       for (const cell of empty) {
         api.SetRectangle(cell.x0, cell.y0, cell.x1 - cell.x0, cell.y1 - cell.y0);
         api.Recognize(null);
-        lines.push(...linesOf(JSON.parse(api.GetJSONText()) as JsonTree, raster.toPdf, raster.grey, cell.x0));
+        lines.push(...linesOf(JSON.parse(api.GetJSONText()) as JsonTree, raster.toPdf, raster.grey, { left: cell.x0, right: cell.x1 }));
       }
       // THE MEAN OVER EVERY WORD READ, since the engine's own mean is the last rectangle's alone.
       const words = lines.flatMap((line) => line.words);

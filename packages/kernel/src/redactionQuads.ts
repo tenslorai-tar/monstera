@@ -35,7 +35,12 @@ interface Box {
 /** A line of the page's structured text: its glyphs' boxes, shrunk as the redaction filter shrinks them. */
 export interface GlyphLine {
   readonly box: Box;
-  readonly glyphs: readonly Box[];
+  readonly glyphs: readonly Glyph[];
+}
+
+/** One glyph's shrunk box. A `blank` one is a space, which no mark can take a letter with. */
+interface Glyph extends Box {
+  readonly blank?: boolean;
 }
 
 /** How far inside a neighbour's box an edge is moved, in points: past MuPDF's float comparison, and invisible. */
@@ -67,15 +72,15 @@ function upright(quad: mupdf.Quad): boolean {
 
 /** The page's lines, each with its glyphs' shrunk boxes, read once from MuPDF's structured text. */
 export function glyphLinesOf(text: mupdf.StructuredText): readonly GlyphLine[] {
-  const lines: { box: Box; glyphs: Box[] }[] = [];
-  let current: Box[] | undefined;
+  const lines: { box: Box; glyphs: Glyph[] }[] = [];
+  let current: Glyph[] | undefined;
   text.walk({
     beginLine: (bbox) => {
       current = [];
       lines.push({ box: { x0: bbox[0], y0: bbox[1], x1: bbox[2], y1: bbox[3] }, glyphs: current });
     },
-    onChar: (_c, _origin, _font, _size, quad) => {
-      current?.push(shrunk(boxOfQuad(quad)));
+    onChar: (c, _origin, _font, _size, quad) => {
+      current?.push({ ...shrunk(boxOfQuad(quad)), blank: c.trim() === '' });
     },
     endLine: () => {
       current = undefined;
@@ -133,6 +138,73 @@ export function heldToItsLine(quad: mupdf.Quad, lines: readonly GlyphLine[]): mu
   if (y0 === box.y0 && y1 === box.y1) return quad;
   // MuPDF's corner order: upper left, upper right, lower left, lower right.
   return [box.x0, y0, box.x1, y0, box.x0, y1, box.x1, y1];
+}
+
+/** How far apart two boxes of one match may stand and still be one, in their own heights: MuPDF's own half a letter's size. */
+const WIDEST_GAP = 0.5;
+
+/**
+ * One search match's quads, those that stand side by side on one line made one.
+ *
+ * MuPDF joins a letter's quad to the one before it where the letter begins at that one's END, which is so only of text
+ * running left to right (`stext-search.c` 1.28.0): a right-to-left word came back as a quad a letter, so a name marked for
+ * redaction was nine marks, and the ink between one letter's box and the next was left in the picture (measured
+ * 2026-12-20 on a recognised Hebrew scan).
+ *
+ * ## A gap is closed only where nothing else stands in it
+ *
+ * Two parts of a match in a line of both directions can stand apart with words of neither between them, so a gap holding
+ * the middle of any letter of the page stays a gap: a mark over it would take a letter nobody searched for.
+ */
+export function joinedOnTheirLines(quads: readonly mupdf.Quad[], lines: readonly GlyphLine[]): mupdf.Quad[] {
+  const joined: mupdf.Quad[] = [];
+  for (const quad of quads) {
+    let held = quad;
+    // UNTIL NOTHING MORE JOINS IT: a letter between two that are there already makes the three one.
+    for (let at = 0; at < joined.length; ) {
+      const both = besideEachOther(joined[at] ?? held, held, lines);
+      if (both === undefined) {
+        at += 1;
+        continue;
+      }
+      held = both;
+      joined.splice(at, 1);
+      at = 0;
+    }
+    joined.push(held);
+  }
+  return joined;
+}
+
+/** The one quad two side by side on a line make, or `undefined` where they are not that. */
+function besideEachOther(a: mupdf.Quad, b: mupdf.Quad, lines: readonly GlyphLine[]): mupdf.Quad | undefined {
+  // MuPDF's corner order: upper left, upper right, lower left, lower right, each x then y.
+  const width = Math.hypot(a[2] - a[0], a[3] - a[1]);
+  const height = Math.hypot(a[4] - a[0], a[5] - a[1]);
+  if (width === 0 || height === 0) return undefined;
+  const along = { x: (a[2] - a[0]) / width, y: (a[3] - a[1]) / width };
+  const down = { x: (a[4] - a[0]) / height, y: (a[5] - a[1]) / height };
+  /** A point from the first quad's upper left corner: how far along its line, and how far down. */
+  const from = (x: number, y: number): readonly [number, number] => [
+    (x - a[0]) * along.x + (y - a[1]) * along.y,
+    (x - a[0]) * down.x + (y - a[1]) * down.y,
+  ];
+  const [start, top] = from(b[0], b[1]);
+  const [end, topEnd] = from(b[2], b[3]);
+  const [, foot] = from(b[4], b[5]);
+  const level = (one: number, other: number): boolean => Math.abs(one - other) < 0.1 * height;
+  if (!level(top, 0) || !level(topEnd, 0) || !level(foot, height)) return undefined;
+  const [left, right] = start < 0 ? [end, 0] : [width, start];
+  if (right - left > WIDEST_GAP * height) return undefined;
+  for (const line of right > left ? lines : []) {
+    for (const glyph of line.glyphs) {
+      if (glyph.blank === true) continue;
+      const [x, y] = from((glyph.x0 + glyph.x1) / 2, (glyph.y0 + glyph.y1) / 2);
+      if (x > left && x < right && y > 0 && y < height) return undefined;
+    }
+  }
+  const [first, last] = [start < 0 ? b : a, end > width ? b : a];
+  return [first[0], first[1], last[2], last[3], first[4], first[5], last[6], last[7]];
 }
 
 /** Every quad of a mark, held to its line. */

@@ -19,10 +19,23 @@ import type { GreyRaster } from './pageSkew.js';
  * letter, digit or sign of the model is. A hollow ring or square is one where it stands clear of the baseline, where the
  * letter `o` and the digit `0` stand on it.
  *
+ * One thing the answer does decide: a letter of a script that has letters drawn as a box or a ring (口, ロ, ㅁ, ם, ه) is
+ * never taken for a HOLLOW bullet, since there the shape cannot tell the two apart and a lost letter is the worse mistake.
+ *
+ * ## A row of Hebrew or Arabic begins at its right
+ *
+ * So does its bullet, with the clear space on its left. Such a row is read in the raster's mirror image, where it is a row
+ * like any other ({@link listMarkersOf}). Read from its left like the rest, a Hebrew heading's first word gave the boxy
+ * letter it ENDS in as a bullet, and every word after it was dropped with what stood before the bullet (measured
+ * 2026-12-20, `סיכום ביקור` in bold).
+ *
  * Pure: a raster and a row in, a mark out.
  */
 
-/** One row of words, in the raster's pixels (y down): where its first word starts, its baseline there, and its x-height. */
+/**
+ * One row of words, in the raster's pixels (y down): where its first word starts, its baseline there, and its x-height.
+ * In a row that reads right to left, every left below is a right and every right a left.
+ */
 export interface MarkerRow {
   /** Where the rectangle that was read begins: nothing left of it was asked about. */
   readonly from: number;
@@ -35,6 +48,10 @@ export interface MarkerRow {
   readonly foot: number;
   readonly baseline: number;
   readonly xHeight: number;
+  /** The row reads right to left, so it begins at its right. */
+  readonly rightToLeft?: boolean;
+  /** The first thing the engine read on the row, where it answered one: see the header for the one use of it. */
+  readonly read?: string;
 }
 
 /** The bullets this reads, by the character each is written as: each begins a list entry (`LIST_ENTRY`). */
@@ -47,6 +64,10 @@ export interface ListMarker {
   /** The engine answered nothing here: the bullet is added rather than put in a character's place. */
   readonly leftOut: boolean;
 }
+
+/** A letter of a script with letters drawn as a box or a ring. */
+const BOXY_SCRIPT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Devanagari}]/u;
+const HOLLOW: ReadonlySet<MarkerCharacter> = new Set(['◦', '▫', '□', '◇']);
 
 /** A bullet's side, in x-heights: a small disc is half of one, the largest a word processor sets a little over one. */
 const SMALLEST = 0.35;
@@ -288,6 +309,31 @@ function characterOf(blob: Blob, xHeight: number, clear: number, corners: number
  *   is their size, at their height: a letter is taller than a bullet and stands on the baseline, so it is never one.
  */
 export function listMarkersOf(raster: GreyRaster, rows: readonly (MarkerRow | null)[]): (ListMarker | null)[] {
+  if (!rows.some((row) => row?.rightToLeft === true)) return markersFromTheLeft(raster, rows);
+  // EACH DIRECTION'S ROWS ARE A LIST OF THEIR OWN, read together where they stand together.
+  const left = markersFromTheLeft(raster, rows.map((row) => (row?.rightToLeft === true ? null : row)));
+  const { width } = raster;
+  const right = markersFromTheLeft(
+    mirrored(raster),
+    rows.map((row) => (row?.rightToLeft === true ? { ...row, from: width - row.from, start: width - row.start, end: width - row.end } : null)),
+  );
+  return rows.map((row, at) => {
+    if (row?.rightToLeft !== true) return left[at] ?? null;
+    const marker = right[at] ?? null;
+    return marker === null ? null : { ...marker, box: { ...marker.box, x0: width - marker.box.x1, x1: width - marker.box.x0 } };
+  });
+}
+
+/** The raster as a mirror standing beside it shows it. */
+function mirrored(raster: GreyRaster): GreyRaster {
+  const { width, height } = raster;
+  const grey = new Uint8Array(raster.grey.length);
+  for (let y = 0; y < height; y += 1) grey.set(raster.grey.slice(y * width, (y + 1) * width).reverse(), y * width);
+  return { ...raster, grey };
+}
+
+/** {@link listMarkersOf} for rows that all begin at their left. */
+function markersFromTheLeft(raster: GreyRaster, rows: readonly (MarkerRow | null)[]): (ListMarker | null)[] {
   const own = rows.map((row) => (row === null ? null : listMarkerOf(raster, row)));
   const found = own.flatMap((marker, at) => {
     const row = rows[at];
@@ -367,6 +413,7 @@ export function listMarkerOf(raster: GreyRaster, row: MarkerRow): ListMarker | n
     const next = found.find((each) => each.x0 > loose.x0 && each !== loose);
     if (next !== undefined && next.x0 - loose.x1 < CLEAR_AFTER * xHeight) continue;
     const character = characterOf(blob, xHeight, (row.baseline - blob.y1) / xHeight, cornersOf(raster, blob, paper, own));
+    if (!leftOut && character !== null && HOLLOW.has(character) && BOXY_SCRIPT.test(row.read ?? '')) return null;
     if (character !== null) return { character, box: { x0: blob.x0, y0: blob.y0, x1: blob.x1, y1: blob.y1 }, leftOut };
   }
   return null;

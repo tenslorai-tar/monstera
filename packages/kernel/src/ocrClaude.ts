@@ -4,6 +4,7 @@ import { pageTransform, toPdf, viewportPoint } from '@monstera/shared';
 import { z } from 'zod';
 
 import { anthropicErrorMessage, isAnthropicOutOfCredit } from './anthropicCredit.js';
+import { withoutDirectionMarks } from './bidiOrder.js';
 import type { BandTable } from './claudeTiles.js';
 import { credentialedFetch } from './credentialedFetch.js';
 import type { RecognisedLine, RecognisedPage, RecognisedWord } from './ocrRecognise.js';
@@ -480,7 +481,7 @@ export async function readTablesThroughClaude(
         column: cell.columnIndex,
         rowSpan: cell.rowSpan,
         columnSpan: cell.columnSpan,
-        text: cell.content,
+        text: withoutDirectionMarks(cell.content),
       })),
     ),
     bounds.maxCells,
@@ -510,7 +511,7 @@ export async function readBandTablesThroughClaude(
       column: cell.columnIndex,
       rowSpan: cell.rowSpan,
       columnSpan: cell.columnSpan,
-      text: cell.content,
+      text: withoutDirectionMarks(cell.content),
     })),
     rows: new Map(
       table.rows.map((row) => {
@@ -729,7 +730,7 @@ function pageFrom(data: z.infer<typeof answerSchema>, request: ClaudeRequest): R
           `Claude placed a word outside the ${String(width)}×${String(height)} raster it was reading`,
         );
       }
-      return { text: word.text, box: [x1, y1, x2, y2] as const };
+      return { text: withoutDirectionMarks(word.text), box: [x1, y1, x2, y2] as const };
     }),
   );
   // A DRAWN REGION ONLY: a whole page's words keep the model's frame, since nothing says the writing fills the page.

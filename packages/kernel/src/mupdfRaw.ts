@@ -1207,9 +1207,10 @@ function runSearch(searchFun: SearchFunction, searchThis: number, needle: string
 			let inner: Quad[] = []
 			let markings = memory.readI32(marks, n)
 			for (let i = 0; i < n; ++i) {
-				let mark = markings[i]
 				let quad = fromQuad(hits + i * 32 as Pointer<"fz_quad">)
-				if (i > 0 && mark) {
+				// THE NUMBER OF THE MATCH each quad is in (`oldsearch_cb`, stext-search.c 1.28.0), and not a flag on a
+				// match's first quad: read as one, every quad of the second match and after was a match of its own.
+				if (i > 0 && markings[i] !== markings[i - 1]) {
 					outer.push(inner)
 					inner = []
 				}

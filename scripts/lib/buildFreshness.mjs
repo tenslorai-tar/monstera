@@ -296,6 +296,8 @@ export const SCAN_BULLETS = [
  * @type {BuildEdge[]}
  */
 export const RTL_RECOGNITION = [
+  ['packages/kernel/src/ocrRecognise.ts', 'packages/kernel/dist/ocrRecognise.js', 'tsc'],
+  ['packages/kernel/src/listMarkers.ts', 'packages/kernel/dist/listMarkers.js', 'tsc'],
   ['packages/kernel/src/ocrTypedLine.ts', 'packages/kernel/dist/ocrTypedLine.js', 'tsc'],
   ['packages/kernel/src/ocrTextLayer.ts', 'packages/kernel/dist/ocrTextLayer.js', 'tsc'],
   ['packages/kernel/src/bidiOrder.ts', 'packages/kernel/dist/bidiOrder.js', 'tsc'],

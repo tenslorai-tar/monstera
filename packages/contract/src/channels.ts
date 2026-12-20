@@ -5356,6 +5356,8 @@ export const channels = {
               })
               .strict()
               .exactOptional(),
+            /** Which way the line runs, on a line with a right-to-left letter in it and no other (ADR-0280, 2026-12-20). */
+            direction: z.enum(['ltr', 'rtl']).exactOptional(),
           }),
         )
         .max(MAX_TEXT_LAYER_LINES)

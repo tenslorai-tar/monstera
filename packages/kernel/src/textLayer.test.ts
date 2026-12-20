@@ -55,6 +55,12 @@ describe('textLayerOf', () => {
     expect(line?.box).toStrictEqual({ x0: 10, y0: 20, x1: 110, y1: 32 });
   });
 
+  it('says which way a line runs where it holds a right-to-left letter, and nothing of any other line', () => {
+    const layer = textLayerOf(pageOf(['נועה דוגמה 12', 'The word שלום means peace', 'Plain', '15/06/2026']), 10, 100);
+    expect(layer.lines.map((line) => line.direction)).toStrictEqual(['rtl', 'ltr', undefined, undefined]);
+    expect(layer.lines.map((line) => 'direction' in line)).toStrictEqual([true, true, false, false]);
+  });
+
   it('stops at the line limit and says the page was cut', () => {
     const layer = textLayerOf(pageOf(['a', 'b', 'c', 'd']), 2, 100);
     expect(layer.lines.map((line) => line.text)).toStrictEqual(['a', 'b']);

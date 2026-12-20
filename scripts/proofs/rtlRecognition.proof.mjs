@@ -6,11 +6,11 @@
  * MuPDF's half is `ocrTypedLine.test.ts`, which runs everywhere; PDFium is not in the unit tests, and it is the engine
  * that cannot be satisfied by the order of the glyphs at all: it puts a line's pieces in the order they stand.
  *
- * ## The words are placed and not recognised
+ * ## Two halves: what a recognition is written as, and what a recogniser answers
  *
- * What is proven is what a recognition is WRITTEN as, at every rotation of the page, so each line is handed to the shipped
- * writer as a recogniser answers it: its words as typed, each with the box it stands in. The release walk recognises a
- * real picture of Hebrew.
+ * Most cases hand the shipped writer a line as a recogniser answers it: its words as typed, each with the box it stands
+ * in. The last ones recognise a PICTURE of Hebrew with the real engine (`rtlScan.mjs`), because the order it answers the
+ * words in, the marks it puts round a code, and what the bullet reader makes of the line are facts about it and not us.
  *
  * ## The control is the writer every version before 2026-12-20 had
  *
@@ -19,14 +19,18 @@
  *
  *   node scripts/proofs/rtlRecognition.proof.mjs
  *
- * Needs PDFium and a current build of the kernel.
+ * Needs PDFium, the bundled fonts, the Hebrew and English models and a current build of the kernel.
  */
 
-import { PDFDocument, PDFHexString, beginText, degrees, endText, popGraphicsState, pushGraphicsState, setCharacterSqueeze, setFontAndSize, setTextMatrix, setTextRenderingMode, showText } from '@cantoo/pdf-lib';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { PDFDocument, degrees } from '@cantoo/pdf-lib';
 
 import { drawnOrder } from '../../packages/kernel/dist/bidiOrder.js';
 import { mupdfWriter } from '../../packages/kernel/dist/mupdfWriter.js';
-import { glyphlessFont, writeRecognisedText } from '../../packages/kernel/dist/ocrTextLayer.js';
+import { recognisePage } from '../../packages/kernel/dist/ocrRecognise.js';
+import { applyOcrPage, glyphlessFont, writeRecognisedText } from '../../packages/kernel/dist/ocrTextLayer.js';
 import { openPdfium, pageText, pdfiumWriter, textRuns } from '../../packages/kernel/dist/pdfiumFfi.js';
 import { blockableOf, groupIntoBlocks } from '../../packages/kernel/dist/textLines.js';
 import { composeWordDocument } from '../../packages/kernel/dist/wordPictures.js';
@@ -37,11 +41,13 @@ import { repoRoot } from '../lib/gitScope.mjs';
 import { bindNativeEngine } from '../lib/nativeEngine.mjs';
 import { createRoster } from '../lib/passRoster.mjs';
 import { formatError } from '../lib/reportError.mjs';
+import { SCAN_LINES, SCAN_TABLE_CELLS, rtlScan, writeLayerAsBefore } from '../lib/rtlScan.mjs';
 import { pdfiumLibrary } from '../provision/pdfium.mjs';
+import { tessdataDirectory } from '../provision/tessdata.mjs';
 
 const ROOT = repoRoot();
 bindNativeEngine(ROOT);
-refuseStaleBuild(ROOT, RTL_RECOGNITION, 8);
+refuseStaleBuild(ROOT, RTL_RECOGNITION, 10);
 
 const CASES = /** @type {const} */ ([
   'CONTROL: the writer of every earlier version gives PDFium the mirror image of each word',
@@ -51,11 +57,13 @@ const CASES = /** @type {const} */ ([
   'the one thing PDFium turns round is a bracket between two right-to-left words, and nothing else of that line',
   'Edit text offers each line as typed, in one block or several',
   'the Word export writes each line as typed',
+  'a picture of Hebrew, recognised by the engine: every line as printed, its code, date, list and table cells, with no direction mark',
+  'and at every rotation of the page',
 ]);
 
 /** @type {string[]} */
 const failures = [];
-const roster = createRoster(failures, { cases: 7 });
+const roster = createRoster(failures, { cases: 9 });
 
 /** @param {string} label @param {boolean} condition @param {string} detail */
 function check(label, condition, detail) {
@@ -127,22 +135,7 @@ async function recognised(turn, writer) {
     writeRecognisedText(page, font, lines);
     return document.save();
   }
-  const name = page.node.newFontDictionary('MonsteraGlyphless', font);
-  page.pushOperators(
-    pushGraphicsState(),
-    beginText(),
-    setTextRenderingMode(3),
-    ...lines.flatMap((line) =>
-      line.words.flatMap(({ text, box }) => {
-        const size = box[3] - box[1];
-        const advancing = Array.from(text).filter((c) => !/\p{M}/u.test(c)).length;
-        const hex = Array.from({ length: text.length }, (_, at) => text.charCodeAt(at).toString(16).padStart(4, '0')).join('');
-        return [setFontAndSize(name, size), setCharacterSqueeze(((box[2] - box[0]) / (advancing * size)) * 100), setTextMatrix(1, 0, 0, 1, box[0], box[1]), showText(PDFHexString.of(hex))];
-      }),
-    ),
-    endText(),
-    popGraphicsState(),
-  );
+  writeLayerAsBefore(page, font, lines);
   return document.save();
 }
 
@@ -200,6 +193,35 @@ try {
     check(CASES[6], TYPED.every((typed) => said.includes(typed)), said);
   } finally {
     await mupdfWriter.close(session);
+  }
+
+  const models = tessdataDirectory(ROOT);
+  if (!existsSync(join(models, 'heb.traineddata.gz')) || !existsSync(join(models, 'eng.traineddata.gz'))) {
+    // COULD NOT LOOK, said as that: `ocrRecognise.proof.mjs`' rule, for its reason.
+    for (const label of CASES.slice(7)) roster.record(roster.mark(), label, false);
+    process.stdout.write(`  no heb and eng models under ${models}, so no picture is recognised. Run node scripts/provision/tessdata.mjs\n`);
+  } else {
+    const printed = [...SCAN_LINES.map((line) => ('bullet' in line ? `• ${line.typed}` : line.typed)), ...SCAN_TABLE_CELLS.flat()];
+    /** The picture recognised, its layer written, and PDFium's reading of it. @param {0 | 90 | 180 | 270} turn */
+    const ofPicture = async (turn) => {
+      const { bytes } = await rtlScan(ROOT, turn);
+      const held = await mupdfWriter.open(bytes);
+      const languages = /** @type {const} */ (['heb', 'eng']);
+      const answer = await recognisePage(held, { page: 0, languages, modelDirectory: models });
+      await mupdfWriter.close(held);
+      const read = (await pdfiumLines(await applyOcrPage(bytes, { kind: 'ocrPage', page: 0, languages, engine: 'tesseract' }, answer))).join('\n');
+      return { read, missing: printed.filter((typed) => !read.includes(typed)) };
+    };
+    const upright = await ofPicture(0);
+    const directionMarks = /[\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/u;
+    check(CASES[7], upright.missing.length === 0 && !directionMarks.test(upright.read), `missing ${JSON.stringify(upright.missing)} from ${JSON.stringify(upright.read)}`);
+    /** @type {string[]} */
+    const lost = [];
+    for (const turn of /** @type {const} */ ([90, 180, 270])) {
+      const { read, missing } = await ofPicture(turn);
+      if (missing.length > 0) lost.push(`${String(turn)}: missing ${JSON.stringify(missing)} from ${JSON.stringify(read)}`);
+    }
+    check(CASES[8], lost.length === 0, lost.join('\n      '));
   }
 
   if (failures.length > 0) {

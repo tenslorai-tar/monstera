@@ -27,7 +27,7 @@ import type { RecognisedLine } from './ocrRecognise.js';
 import { applyOcrPage, glyphlessFont, writeRecognisedText } from './ocrTextLayer.js';
 import { applyAddAnnotation } from './pageAnnotations.js';
 import { ownLayerOf, pageKindOf } from './pageKind.js';
-import { applyApplyRedactions, applyMarkMatchesForRedaction } from './pageRedact.js';
+import { applyApplyRedactions, applyMarkMatchesForRedaction, everyMatchOn } from './pageRedact.js';
 import { findInPages } from './textSearch.js';
 import { type PageText, STEXT_OPTION_STRING, linesOf, pageTextJsonOf, parsePageText } from './textStructure.js';
 
@@ -245,6 +245,45 @@ describe('a page an earlier version recognised', () => {
 });
 
 describe('redacting a name in a recognised right-to-left line', () => {
+  it('marks it ONCE, over all of it and nothing beside it, where the engine answers a box a letter', async () => {
+    const image = await scan((page, document) => void writeRecognisedText(page, glyphlessFont(document), rows(['שם: נועה דוגמה טלפון', 'קוד DEMO-1 נשלח', 'נועה דוגמה'])));
+    const session = await mupdfWriter.open(image);
+    try {
+      // THE CONTROL: what the engine alone answers for the name.
+      const alone = await withDocument(session, (document) => document.loadPage(0).search('נועה דוגמה', 500).map((hit) => hit.length));
+      expect(alone).toStrictEqual([10, 10]);
+      for (const query of ['נועה דוגמה', 'קוד DEMO-1']) await applyMarkMatchesForRedaction(session, { kind: 'markMatchesForRedaction', pages: 'all', query });
+      const marks = await withDocument(session, (document) => document.loadPage(0).getAnnotations().map((each) => each.getRect().map(Math.round)));
+      expect(marks).toHaveLength(3);
+      const line = lineOf('שם: נועה דוגמה טלפון', 0);
+      const name = line.words.slice(1, 3).map((word) => word.box);
+      const [x0 = 0, , x1 = 0] = marks[0] ?? [];
+      expect(Math.abs(x0 - Math.min(...name.map((box) => box[0])))).toBeLessThanOrEqual(2);
+      expect(Math.abs(x1 - Math.max(...name.map((box) => box[2])))).toBeLessThanOrEqual(2);
+    } finally {
+      await mupdfWriter.close(session);
+    }
+  });
+
+  it('asks the engine for more room until some is left, since it counts boxes and stops without a word', () => {
+    const nine: [number, number, number, number, number, number, number, number][] = Array.from({ length: 9 }, () => [0, 0, 1, 0, 0, 1, 1, 1]);
+    const asked: number[] = [];
+    /** A page with `matches` matches of nine boxes each, filled and cut as `fz_search_stext_page` does. */
+    const page = (matches: number) => ({
+      search: (_query: string, room: number) => {
+        asked.push(room);
+        const boxes = Array.from({ length: matches }, () => nine);
+        return boxes.slice(0, Math.ceil(room / 9)).map((hit, at) => hit.slice(0, Math.max(0, room - at * 9)));
+      },
+    });
+    expect(everyMatchOn(page(1000), 'x')).toHaveLength(1000);
+    expect(asked).toStrictEqual([4096, 8192, 16384]);
+    // CONTROL: an ordinary page is asked once.
+    asked.length = 0;
+    expect(everyMatchOn(page(3), 'x')).toHaveLength(3);
+    expect(asked).toStrictEqual([4096]);
+  });
+
   it('leaves nothing of it in the file: not shown, not stated, and not spelt by the font’s own table', async () => {
     const image = await scan((page, document) => void writeRecognisedText(page, glyphlessFont(document), rows(['שם: נועה דוגמה טלפון', 'כתף ימין'])));
     const session = await mupdfWriter.open(image);

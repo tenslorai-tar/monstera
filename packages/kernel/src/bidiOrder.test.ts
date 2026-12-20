@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import type { Bidi } from 'bidi-js';
 import { describe, expect, it } from 'vitest';
 
-import { type TextDirection, type VisualSpan, lineSpans, paragraphDirection, paragraphLevels } from './bidiOrder.js';
+import { type TextDirection, type VisualSpan, lineSpans, paragraphDirection, paragraphLevels, withoutDirectionMarks } from './bidiOrder.js';
 
 /** `bidi-js` itself, loaded as `bidiOrder.ts` loads it, for the controls that show what it answers without this module. */
 const theirs = (createRequire(import.meta.url)('bidi-js') as () => Bidi)();
@@ -34,6 +34,14 @@ function spansOf(text: string, direction: TextDirection = paragraphDirection(tex
 const HEBREW = 'שלום';
 const OTHER_HEBREW = 'עולם';
 const ADLAM = String.fromCodePoint(0x1e900, 0x1e901);
+
+it('withoutDirectionMarks takes out what only says which way text runs, and keeps the joiners, which are spelling', () => {
+  const at = (...codes: readonly number[]): string => String.fromCodePoint(...codes);
+  const marks = at(0x200e, 0x200f, 0x61c, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069);
+  expect(withoutDirectionMarks(`${marks}DEMO-2026-001${marks} ${HEBREW}`)).toBe(`DEMO-2026-001 ${HEBREW}`);
+  const joined = `${at(0x645, 0x6cc, 0x200c, 0x62e)}${at(0x200d)}`;
+  expect(withoutDirectionMarks(joined)).toBe(joined);
+});
 
 describe('paragraphDirection and lineSpans', () => {
   it('takes a paragraph’s direction from its first strong character', () => {

@@ -133,6 +133,7 @@ import type { RecentFiles } from './recentFiles.js';
 import type { SecretStoreSurface } from './secretStore.js';
 import type { SettingsSurface } from './settingsFile.js';
 import type { DictionaryBytes } from './spellingDictionaries.js';
+import { textLayerLineOnTheWire } from './textLayerWire.js';
 import type { WebPage } from './webPages.js';
 import { toldBlocks } from './officeConversion.js';
 
@@ -3174,27 +3175,9 @@ function pageTextLayerHandler(
   }): Promise<Awaited<ReturnType<ContractHandlers['document.pageTextLayer']>>> => {
     try {
       const { version, lines, truncated, kind, ownLayer } = await commands.pageTextLayer(docId, page, limit);
-      // REBUILT FIELD BY FIELD, as `searchPageHandler` rebuilds a match: the
-      // kernel's shape and the channel's are two declarations that happen to
-      // agree today, and spreading one into the other is how a field added
-      // kernel-side crosses without anyone deciding it should.
       return ok({
         version,
-        lines: lines.map(({ text, box, letters }) => ({
-          text,
-          box: { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 },
-          // THE LETTERS, NAMED HERE as every field above is (ADR-0280, Decision 2): absent for a line placed as before.
-          ...(letters === undefined
-            ? {}
-            : {
-                letters: {
-                  origin: { x: letters.origin.x, y: letters.origin.y },
-                  direction: { x: letters.direction.x, y: letters.direction.y },
-                  size: letters.size,
-                  advances: [...letters.advances],
-                },
-              }),
-        })),
+        lines: lines.map(textLayerLineOnTheWire),
         truncated,
         kind,
         ownLayer,

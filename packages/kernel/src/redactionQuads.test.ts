@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type * as mupdf from './mupdfRaw.js';
-import { type GlyphLine, heldToItsLine } from './redactionQuads.js';
+import { type GlyphLine, heldToItsLine, joinedOnTheirLines } from './redactionQuads.js';
 
 /**
  * The quad rule's edges, on boxes written out. The burn-in itself, over MuPDF's own boxes and text extraction, is
@@ -16,6 +16,29 @@ function line(count: number, y0: number, y1: number, offset = 0): GlyphLine {
   const glyphs = Array.from({ length: count }, (_unused, at) => ({ x0: offset + at * 10 + 1, y0, x1: offset + at * 10 + 9, y1 }));
   return { box: { x0: offset, y0, x1: offset + count * 10, y1 }, glyphs };
 }
+
+describe('joinedOnTheirLines', () => {
+  type Quad = Parameters<typeof joinedOnTheirLines>[0][number];
+  const at = (x0: number, x1: number, y = 100): Quad => [x0, y, x1, y, x0, y + 10, x1, y + 10];
+  const glyph = (x0: number, x1: number) => ({ box: { x0, y0: 100, x1, y1: 110 }, glyphs: [{ x0, y0: 101, x1, y1: 109 }] });
+
+  it('makes a right-to-left word’s letters one box, in whatever order they came', () => {
+    expect(joinedOnTheirLines([at(60, 66), at(54, 60), at(47, 53)], [])).toStrictEqual([at(47, 66)]);
+    expect(joinedOnTheirLines([at(60, 66), at(47, 53), at(54, 60)], [])).toStrictEqual([at(47, 66)]);
+  });
+
+  it('keeps a gap that holds a glyph of the page, one wider than half a line, and a line apart', () => {
+    expect(joinedOnTheirLines([at(60, 66), at(52, 57)], [glyph(57.5, 59.5)])).toHaveLength(2);
+    expect(joinedOnTheirLines([at(60, 66), at(52, 57)], [glyph(80, 86)])).toHaveLength(1);
+    expect(joinedOnTheirLines([at(60, 66), at(47, 54)], [])).toHaveLength(2);
+    expect(joinedOnTheirLines([at(60, 66), at(54, 60, 114)], [])).toHaveLength(2);
+  });
+
+  it('joins along a line that runs up the page', () => {
+    const up = (y0: number, y1: number): Quad => [100, y0, 100, y1, 110, y0, 110, y1];
+    expect(joinedOnTheirLines([up(60, 54), up(66, 60)], [])).toStrictEqual([up(66, 54)]);
+  });
+});
 
 describe('heldToItsLine', () => {
   it('lifts the bottom above the next line’s glyphs and lowers the top beneath the line above’s', () => {

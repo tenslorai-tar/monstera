@@ -108,6 +108,17 @@ describe('the text is joined', () => {
     expect(page.lines.map((line) => line.text)).toStrictEqual(['The quick brown fox']);
   });
 
+  it('a HEBREW line cut by the seam reads from the right, whichever half holds the number', () => {
+    const page = joinRecognised(
+      [
+        { core: left, page: pageOf([[word('דוגמה', 455, 100, 495, 112), word('123', 425, 100, 450, 112)]]) },
+        { core: right, page: pageOf([[word('שם', 560, 100, 590, 112), word('נועה', 505, 100, 555, 112)]]) },
+      ],
+      upright,
+    );
+    expect(page.lines.map((line) => line.text)).toStrictEqual(['שם נועה דוגמה 123']);
+  });
+
   it('CONTROL: a line on another row of the next tile is not joined to it', () => {
     const page = joinRecognised(
       [

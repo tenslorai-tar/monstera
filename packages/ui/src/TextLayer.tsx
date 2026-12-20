@@ -7,10 +7,12 @@ import type { OverlayPage } from './annotations/annotationSpace.js';
 import { engineBoxOnScreen, overlayTransform } from './annotations/annotationSpace.js';
 import { type HighlightPainter, type SearchHighlight, sharedPainter } from './searchHighlight.js';
 import {
+  type LayerPoint,
   type LetterRun,
   type LineLetters,
   type SpanShape,
   bandPlace,
+  boxPlacement,
   caretAt,
   letterAt,
   letterRun,
@@ -36,7 +38,26 @@ export interface TextLayerLine {
   };
   /** Where its letters are, as the engine read them (ADR-0280, Decision 2); absent for a line placed as before. */
   readonly letters?: LineLetters | undefined;
+  /** Which way the line runs, on a line with a right-to-left letter in it: the browser lays that one out (ADR-0280). */
+  readonly direction?: 'ltr' | 'rtl' | undefined;
 }
+
+/** Whether a line's element reads right to left, so that it begins at its right. */
+const beginsAtRight = (line: Element): boolean => line.getAttribute('dir') === 'rtl';
+
+/**
+ * Where a line's words are on screen, across and down. Of a line the browser lays out it is its text's own extent: the
+ * element's rectangle is its box and then the fit, wider or narrower than the words by as much as they were fitted.
+ */
+function wordsBox(line: Element): DOMRect {
+  if (!line.hasAttribute('dir')) return line.getBoundingClientRect();
+  const words = line.ownerDocument.createRange();
+  words.selectNodeContents(line);
+  return words.getBoundingClientRect();
+}
+
+/** The caret past a line's end at `side`: its first letter's or its last's, by which way the line runs. */
+const caretAtSide = (line: Element, text: Text, side: 'left' | 'right'): number => ((side === 'left') === beginsAtRight(line) ? text.length : 0);
 
 /**
  * Each rendered line's letters on screen, keyed by its ELEMENT, set once per layout (`useLayoutEffect` below): the one
@@ -51,6 +72,8 @@ interface SelectedSpan {
   readonly from: number;
   readonly to: number;
   readonly shape: SpanShape;
+  /** Where the span's first letter begins and its last ends, where those are not the shape's own two ends. */
+  readonly ends?: { readonly from: LayerPoint; readonly to: LayerPoint };
 }
 
 /**
@@ -118,6 +141,10 @@ function spansOf(range: Range, layer: Element): SelectedSpan[] {
       if (shape !== null) spans.push({ line, from, to, shape });
       continue;
     }
+    if (line.hasAttribute('dir')) {
+      spans.push(...browserSpans(line, text, from, to, origin));
+      continue;
+    }
     // PLACED AS BEFORE: ACROSS from the range's own rectangles in this line, as the browser lays it out in the fitted
     // substitute, and UP AND DOWN from the line's element, placed at the engine's box (`engineBoxOnScreen`). The range's
     // rectangles alone are the substitute's line box, its top 4 px above the line's on a 28 pt line (`markLook.pw.ts`,
@@ -135,6 +162,39 @@ function spansOf(range: Range, layer: Element): SelectedSpan[] {
     spans.push({ line, from, to, shape: [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }] });
   }
   return spans;
+}
+
+/**
+ * A span of a line the browser laid out in both directions: ONE SHAPE FOR EACH PIECE it covers, since a run of a Hebrew line
+ * that ends inside an English word is two pieces with other words between them, and one box over both would show and mark
+ * those. Where the span begins and ends is asked of the browser as well: a caret's place at each, which is its first
+ * letter's side and not a shape's left.
+ */
+function browserSpans(line: Element, text: Text, from: number, to: number, origin: DOMRect): SelectedSpan[] {
+  const box = line.getBoundingClientRect();
+  // A LINE TURNED A QUARTER runs up or down the screen, so its pieces lie along that way (`boxPlacement`).
+  const turn = line instanceof HTMLElement ? Number.parseFloat(line.style.getPropertyValue('--m-line-turn')) || 0 : 0;
+  const upright = Math.abs(Math.sin(turn)) < 0.5;
+  const part = text.ownerDocument.createRange();
+  const rectsOf = (start: number, end: number): DOMRect[] => {
+    part.setStart(text, start);
+    part.setEnd(text, end);
+    return [...part.getClientRects()];
+  };
+  const pieces = rectsOf(from, to).filter((rect) => (upright ? rect.width : rect.height) > 0);
+  const at = (x: number, y: number): LayerPoint => ({ x: x - origin.left, y: y - origin.top });
+  /** A caret's place: the middle of the line there. */
+  const caret = (offset: number): LayerPoint | undefined => {
+    const [rect] = rectsOf(offset, offset);
+    if (rect === undefined) return undefined;
+    return upright ? at(rect.left, (box.top + box.bottom) / 2) : at((box.left + box.right) / 2, rect.top);
+  };
+  const [begins, ends] = [caret(from), caret(to)];
+  return pieces.map((rect) => {
+    const [left, right, top, bottom] = upright ? [rect.left, rect.right, box.top, box.bottom] : [box.left, box.right, rect.top, rect.bottom];
+    const shape: SpanShape = [at(left, top), at(right, top), at(right, bottom), at(left, bottom)];
+    return begins === undefined || ends === undefined ? { line, from, to, shape } : { line, from, to, shape, ends: { from: begins, to: ends } };
+  });
 }
 
 /** The axis-aligned box around a span's shape, in the layer's pixels. */
@@ -262,8 +322,8 @@ export function readTextSelection(selection: Selection | null = globalThis.docum
   const first = spans[0];
   const last = spans.at(-1);
   if (first === undefined || last === undefined) return undefined;
-  const from = spanEnd(first.shape, 'from');
-  const to = spanEnd(last.shape, 'to');
+  const from = first.ends?.from ?? spanEnd(first.shape, 'from');
+  const to = last.ends?.to ?? spanEnd(last.shape, 'to');
   return {
     page: entry.page,
     text,
@@ -572,7 +632,7 @@ export function caretOnLine(line: Element, x: number, y?: number): { readonly no
   const first = line.firstChild;
   if (first?.nodeType !== Node.TEXT_NODE) return null;
   const node = first as Text;
-  const box = line.getBoundingClientRect();
+  const box = wordsBox(line);
   // THE ENGINE'S LETTERS where the line has them (rule (ii)).
   const run = RUNS.get(line);
   const layer = line.closest('[data-text-layer]');
@@ -580,13 +640,14 @@ export function caretOnLine(line: Element, x: number, y?: number): { readonly no
     const origin = layer.getBoundingClientRect();
     return { node, offset: caretAt(run, { x: x - origin.left, y: (y ?? (box.top + box.bottom) / 2) - origin.top }) };
   }
-  if (x <= box.left) return { node, offset: 0 };
-  if (x >= box.right) return { node, offset: node.length };
+  if (x <= box.left) return { node, offset: caretAtSide(line, node, 'left') };
+  if (x >= box.right) return { node, offset: caretAtSide(line, node, 'right') };
   // THE LETTER UNDER THE POINT ACROSS, asked on the line's own middle, where the browser's hit test meets its text.
   const owner = line.ownerDocument;
   const hit = typeof owner.caretPositionFromPoint === 'function' ? owner.caretPositionFromPoint(x, (box.top + box.bottom) / 2) : null;
   if (hit?.offsetNode === node) return { node, offset: hit.offset };
-  return { node, offset: Math.round(((x - box.left) / (box.right - box.left)) * node.length) };
+  const across = (x - box.left) / (box.right - box.left);
+  return { node, offset: Math.round((beginsAtRight(line) ? 1 - across : across) * node.length) };
 }
 
 /**
@@ -616,12 +677,12 @@ export function caretBesideLine(root: Element, x: number, y: number): { readonly
       best = { node: text, offset, across: at.distance, down: at.middle };
       continue;
     }
-    const box = line.getBoundingClientRect();
+    const box = wordsBox(line);
     if (y < box.top || y > box.bottom) continue;
     const across = x > box.right ? x - box.right : x < box.left ? box.left - x : 0;
     const down = Math.abs(y - (box.top + box.bottom) / 2);
     if (best !== null && (across > best.across || (across === best.across && down >= best.down))) continue;
-    best = { node: text, offset: x < box.left ? 0 : text.length, across, down };
+    best = { node: text, offset: caretAtSide(line, text, x < box.left ? 'left' : 'right'), across, down };
   }
   return best === null ? null : { node: best.node, offset: best.offset };
 }
@@ -1015,7 +1076,7 @@ export function TextLayer({
   const container = useRef<HTMLDivElement | null>(null);
   // EACH LINE'S LETTERS ON SCREEN (`letterRun`), once per page and zoom: where a line with letters is laid out
   // (`linePlacement`) and what every rule here reads (`RUNS`, set from these after layout).
-  const runs = useMemo(() => lines.map((line) => letterRun(line.letters, line.text.length, geometry)), [geometry, lines]);
+  const runs = useMemo(() => lines.map((line) => (line.direction === undefined ? letterRun(line.letters, line.text.length, geometry) : null)), [geometry, lines]);
   const layout = useMemo(() => layoutOrder(lines), [lines]);
 
   // THIS LAYER'S CONVERSION, registered against its element for `readTextSelection`. The same
@@ -1218,6 +1279,8 @@ export function TextLayer({
             // whole when the version moves, so an index is stable across a
             // re-render in the way a position in a re-fetched array is not.
             data-text-line={String(index)}
+            // ON A LINE OF BOTH DIRECTIONS ONLY (ADR-0280, 2026-12-20): the browser lays it out by this, as it was typed.
+            dir={line.direction}
             key={index}
             style={{
               left: `${String(left)}px`,
@@ -1229,6 +1292,8 @@ export function TextLayer({
               fontSize: `${String(height)}px`,
               // THE LINE'S TURN, which `fitLines` writes before its fit (`linePlacement`).
               ['--m-line-turn' as string]: `${String(turn)}rad`,
+              // FITTED FROM WHERE IT BEGINS: a line that runs from the right overflows at its left.
+              ...(line.direction === 'rtl' ? { transformOrigin: '100% 0' } : {}),
             }}
           >
             {line.text}
@@ -1258,7 +1323,10 @@ function linePlacement(
   run: LetterRun | null,
   geometry: OverlayPage,
 ): { readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly turn: number } {
-  if (run === null) return { ...engineBoxOnScreen(line.box, geometry), turn: 0 };
+  if (run === null) {
+    const box = engineBoxOnScreen(line.box, geometry);
+    return line.direction === undefined ? { ...box, turn: 0 } : boxPlacement(line.letters, box, line.direction === 'rtl', geometry);
+  }
   const [below, above] = run.band;
   return {
     left: run.origin.x + run.up.x * above,

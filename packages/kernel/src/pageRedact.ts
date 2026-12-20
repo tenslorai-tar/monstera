@@ -10,7 +10,7 @@ import { annotationAt, redraw } from './pageAnnotations.js';
 import { type PageScope, pagesOf } from './pageScope.js';
 import { keepUnredactedBookmarks } from './redactionOutline.js';
 import { pageContentStreams } from './pageContent.js';
-import { glyphLinesOf, heldToTheirLines } from './redactionQuads.js';
+import { glyphLinesOf, heldToTheirLines, joinedOnTheirLines } from './redactionQuads.js';
 import { type StatementsBefore, statementsHeldTo, statementsOf } from './statedText.js';
 import { joinedContent } from './textOperators.js';
 
@@ -653,6 +653,20 @@ function titleOf(document: mupdf.PDFDocument): string | undefined {
  */
 
 /**
+ * Every match of `query` on a page, or {@link MAX_REDACT_MATCHES_PER_PAGE} of them where there are more.
+ *
+ * WHAT MuPDF COUNTS IS QUADS and not matches: it fills the room it is given and stops there without a word, and a match can
+ * take several, a right-to-left one a quad a letter. So the room is doubled until some of it is left over, or a page of
+ * Hebrew names would be marked as far as the room went and reported as done.
+ */
+export function everyMatchOn(page: { search(query: string, room: number): mupdf.Quad[][] }, query: string): mupdf.Quad[][] {
+  for (let room = MAX_REDACT_MATCHES_PER_PAGE; ; room *= 2) {
+    const hits = page.search(query, room);
+    if (hits.length >= MAX_REDACT_MATCHES_PER_PAGE || hits.reduce((sum, hit) => sum + hit.length, 0) < room) return hits;
+  }
+}
+
+/**
  * Marks every occurrence of a term for redaction.
  *
  * ## The geometry comes from MuPDF's OWN search, and that is not a second
@@ -690,7 +704,7 @@ export const applyMarkMatchesForRedaction: Apply<'mupdf', 'markMatchesForRedacti
     // sentence true of the whole command.
     const searched = scopedPages(document, command.pages).map((index) => {
       const page = document.loadPage(index);
-      return { index, page, hits: page.search(command.query, MAX_REDACT_MATCHES_PER_PAGE) };
+      return { index, page, hits: everyMatchOn(page, command.query) };
     });
     for (const { index, hits } of searched) {
       if (hits.length >= MAX_REDACT_MATCHES_PER_PAGE) {
@@ -711,7 +725,7 @@ export const applyMarkMatchesForRedaction: Apply<'mupdf', 'markMatchesForRedacti
       // closely set text reaches the boxes of the lines beside it. Read only for a page with a match.
       const lines = hits.length === 0 ? [] : glyphLinesOf(page.toStructuredText());
       for (const hit of hits) {
-        for (const quad of heldToTheirLines(hit, lines)) {
+        for (const quad of heldToTheirLines(joinedOnTheirLines(hit, lines), lines)) {
           const annotation = page.createAnnotation('Redact');
           // THE QUAD'S OWN BOUNDS. MuPDF answers eight numbers — four corners,
           // upper-left first — and a `/Redact` takes a rectangle, so the mark

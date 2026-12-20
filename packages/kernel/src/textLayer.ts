@@ -1,5 +1,6 @@
 import { MAX_TEXT_LAYER_LINE, MAX_TEXT_LAYER_LINES } from '@monstera/contract/host';
 
+import { type TextDirection, hasRightToLeftLetter, lineDirection } from './bidiOrder.js';
 import { type OwnLayer, type PageKind, ownLayerOf, pageKindOf } from './pageKind.js';
 import { pageLetters } from './textLetters.js';
 import type { PageText, TextLine } from './textStructure.js';
@@ -49,6 +50,11 @@ export interface TextLayerLine {
    * disagreed, or a page read without them.
    */
   readonly letters?: TextLayerLetters;
+  /**
+   * Which way the line runs, for one with a right-to-left letter in it, and absent for every other (ADR-0280's correction of
+   * 2026-12-20): such a line's letters do not each begin where the last one ends, so the layer lets the browser lay it out.
+   */
+  readonly direction?: TextDirection;
 }
 
 /** One line's letters, in the page's display space at scale 1 (ADR-0280, Decision 2). */
@@ -174,6 +180,7 @@ export function textLayerOf(
         x1: line.box.bottomRight.x,
         y1: line.box.bottomRight.y,
       },
+      ...(hasRightToLeftLetter(text) ? { direction: lineDirection(text) } : {}),
     };
   });
 

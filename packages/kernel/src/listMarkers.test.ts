@@ -143,6 +143,52 @@ describe('listMarkerOf', () => {
     expect(listMarkersOf(tall, [rows[0] ?? null, broken]).map((marker) => marker?.character)).toStrictEqual(['•', undefined]);
   });
 
+  describe('a row that reads right to left', () => {
+    const WIDTH = 260;
+    const turned = (shape: Inside): Inside => (x, y) => shape(WIDTH - x, y);
+    const right = (first: number, last: number, read = ''): MarkerRow => ({ ...row(WIDTH - first, WIDTH - last), from: WIDTH, rightToLeft: true, read });
+    /** A boxy last letter of a word, as ם is in bold: hollow, upright, at the word's LEFT end, with the next word clear of it. */
+    const MEM = less(box(0, BASELINE - 17, 17, BASELINE), box(3, BASELINE - 14, 14, BASELINE - 3));
+    const heading = raster((ink) => {
+      ink((x, y) => MEM(x - 110, y));
+      ink(any(box(134, BASELINE - 17, 142, BASELINE), box(148, BASELINE - 17, 156, BASELINE)));
+      ink(any(box(60, BASELINE - 17, 68, BASELINE), box(74, BASELINE - 17, 82, BASELINE)));
+    });
+
+    it('finds its bullet at the RIGHT, its box where it stands, beside another row’s of its own list', () => {
+      const page = raster((ink) => {
+        ink(turned(disc(START + 6, MIDDLE, 5.5)));
+        ink(turned(WORDS));
+      });
+      const [answered, left] = listMarkersOf(page, [right(START, START + 12, '*'), right(START + 40, START + 140, 'מים')]);
+      expect(answered).toMatchObject({ character: '•', leftOut: false, box: { x0: WIDTH - START - 11, x1: WIDTH - START - 1 } });
+      expect(left).toMatchObject({ character: '•', leftOut: true });
+      // ROWS OF THE TWO DIRECTIONS ARE TWO LISTS, so one of each is nobody's list.
+      expect(listMarkersOf(page, [row(START, START + 12), right(START + 40, START + 140)])).toStrictEqual([null, null]);
+    });
+
+    it('the boxy letter its first word ENDS in is no bullet, and a row read from its left takes it for one', () => {
+      const first = { ...row(110, 156), top: BASELINE - 17, foot: BASELINE };
+      expect(listMarkerOf(heading, first)?.character).toBe('□');
+      expect(listMarkersOf(heading, [{ ...first, from: WIDTH, start: 156, end: 110, rightToLeft: true, read: 'סיכום' }])).toStrictEqual([null]);
+    });
+
+    it('a hollow mark the engine read as a letter of a script with boxy letters stays that letter; a solid one is a bullet', () => {
+      const square = less(box(START, BASELINE - 18, START + 18, BASELINE), box(START + 2, BASELINE - 16, START + 16, BASELINE - 2));
+      const page = raster((ink) => {
+        ink(square);
+        ink(WORDS);
+      });
+      for (const read of ['口', 'ロ', 'ㅁ']) expect(listMarkerOf(page, { ...row(START, START + 18), read })).toBeNull();
+      expect(listMarkerOf(page, { ...row(START, START + 18), read: 'O' })?.character).toBe('□');
+      const solid = raster((ink) => {
+        ink(disc(START + 6, MIDDLE, 5.5));
+        ink(WORDS);
+      });
+      expect(listMarkerOf(solid, { ...row(START, START + 12), read: '口' })?.character).toBe('•');
+    });
+  });
+
   it('a mark the engine left out is a bullet only beside ANOTHER row’s, and a speck alone is dirt', () => {
     const page = raster((ink) => {
       ink(disc(START + 6, MIDDLE, 5.5));
