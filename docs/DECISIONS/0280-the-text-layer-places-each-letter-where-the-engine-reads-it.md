@@ -308,3 +308,21 @@ and the double click's control.
 rather than `readTextSelection`'s, so a selection across a line end was sent as *term oftwelve*. It now takes the one
 reading, required in its dependencies; the case fails on the text layer before this build with exactly that string.
 
+## Correction, 2026-12-20 — a line with Hebrew or Arabic in it is laid out by the browser, in the direction the line begins
+
+**Found by selecting a recognised Hebrew line in the running app.** Decisions 2 and 4 carry one advance a letter and build
+from them the edges `letterRun` halves and compares, which is right only where each letter begins where the one before it
+ends. In a right-to-left line each begins to the LEFT, so every advance is negative and every edge after the first lies
+before it: `caretAt` answered 0 at every point of the line, and a span of it had no shape. A drag along one line of Hebrew
+selected from its first letter to the page's last word. It is so for any PDF with such a line, not only a scan, and has
+been since this decision was built; no case here had a right-to-left letter in it.
+
+**A line with such a letter is placed as before, and says which way it runs.** `document.pageTextLayer` gives each of its
+lines that holds a right-to-left letter a `direction`, `rtl` or `ltr`, by the kernel's one rule (`lineDirection`). The layer
+lays that line out with the same `dir`, fitted to its box from the side it begins at, and takes the caret and the shape of
+a selection from the browser's own layout of it, which is the bidirectional algorithm. `letters` is still sent, for the
+line's angle. Where a rule spoke of a line's left as its start, it now asks the line.
+
+**What this costs.** A letter of such a line is where a substitute face puts it, to within a letter or so, as every letter
+was before this decision. The alternative, an edge pair for each letter of a mixed line, needs a wider record for every
+page and the algorithm's levels in the window, a second owner of that rule.
