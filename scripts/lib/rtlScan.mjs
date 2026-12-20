@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { PDFDocument, PDFHexString, PDFName, beginText, degrees, endText, popGraphicsState, pushGraphicsState, setCharacterSqueeze, setFontAndSize, setTextMatrix, setTextRenderingMode, showText } from '@cantoo/pdf-lib';
 
 import { fontsDirectory } from '../provision/fonts.mjs';
+import { scannedSamples } from './scannedCopy.mjs';
 
 /** The name that stands twice on the page. */
 export const SCAN_NAME = 'דנה לדוגמה';
@@ -47,7 +48,6 @@ const WIDTH = 612;
 const HEIGHT = 792;
 const RIGHT = 552;
 const LEFT = 60;
-const DPI = 200;
 const COLUMNS = [300, 400, 552];
 const TABLE_TOP = 330;
 const ROW = 34;
@@ -145,17 +145,7 @@ export async function rtlScan(root, turn = 0) {
   const drawing = new mupdf.PDFDocument();
   const resources = { Font: Object.fromEntries(Object.entries(fonts).map(([key, font]) => [key, drawing.addFont(font)])) };
   drawing.insertPage(-1, drawing.addPage([0, 0, WIDTH, HEIGHT], 0, resources, ink));
-  const pixmap = drawing.loadPage(0).toPixmap(mupdf.Matrix.scale(DPI / 72, DPI / 72), mupdf.ColorSpace.DeviceGray, false, true);
-  const [width, height] = [pixmap.getWidth(), pixmap.getHeight()];
-  const printed = new Uint8Array(pixmap.getPixels());
-  const scanned = new Uint8Array(printed.length);
-  // A FIXED SEQUENCE, so the noise is the same on every run and a failure can be looked at.
-  let seed = 20261220;
-  for (let at = 0; at < printed.length; at += 1) {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
-    scanned[at] = Math.max(0, Math.min(255, 22 + (printed[at] ?? 255) * 0.88 + (seed / 2147483648 - 0.5) * 16));
-  }
-  pixmap.destroy();
+  const { samples: scanned, width, height } = await scannedSamples(drawing);
   drawing.destroy();
 
   const document = await PDFDocument.create({ updateMetadata: false });

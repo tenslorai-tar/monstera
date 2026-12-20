@@ -7,19 +7,21 @@
  *
  * The documents and the pictures are made here; no user's file is read.
  */
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts, beginText, endText, setFontAndSize, setTextMatrix, setTextRenderingMode, showText } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts, beginText, endText, rgb, setFontAndSize, setTextMatrix, setTextRenderingMode, showText } from '@cantoo/pdf-lib';
 import { expect } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
+import sharp from 'sharp';
 
 import { SCAN_LINES, SCAN_NAME, SCAN_TABLE_CELLS, rtlScan, writeLayerAsBefore } from '../lib/rtlScan.mjs';
 import { bindNativeEngine } from '../lib/nativeEngine.mjs';
+import { scannedCopy } from '../lib/scannedCopy.mjs';
 import { pdfiumLibrary } from '../provision/pdfium.mjs';
-import { root, writesDone, writesLanded } from './liveWalk.mjs';
+import { root, startWalk, writesDone, writesLanded } from './liveWalk.mjs';
 import { savedMarks, savedWords } from './savedPdf.mjs';
 import { signAndSave, walkCertificate } from './walkSigning.mjs';
 
@@ -438,15 +440,7 @@ export async function walkRightToLeftRecognition(walk) {
     for (const language of ['heb', 'eng']) await window.locator(`[data-ocr-language="${language}"]`).check();
     await window.getByRole('button', { name: 'Recognise', exact: true }).click();
   };
-  /** What the app says once it has read, with the window answered. */
-  const told = async () => {
-    const window = page.getByRole('dialog', { name: 'Recognition', exact: true });
-    await expect(window).toBeVisible({ timeout: 180_000 });
-    const said = (await window.innerText()).replaceAll(/\s+/gu, ' ');
-    await window.getByRole('button', { name: 'OK', exact: true }).click();
-    await expect(window).toHaveCount(0);
-    return said;
-  };
+  const told = () => recognitionTold(walk);
   /** The find bar's count for `words` across the document. @param {string} words */
   const found = async (words) => {
     await page.keyboard.press('Control+F');
@@ -606,6 +600,315 @@ export async function walkRightToLeftRecognition(walk) {
   });
 }
 
+/** What the Recognition window says once it has read, with the window answered. @param {Walk} walk */
+async function recognitionTold({ page }) {
+  const window = page.getByRole('dialog', { name: 'Recognition', exact: true });
+  await expect(window).toBeVisible({ timeout: 180_000 });
+  const said = (await window.innerText()).replaceAll(/\s+/gu, ' ');
+  await window.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(window).toHaveCount(0);
+  return said;
+}
+
+/**
+ * A scanned list: its bullets read as bullets, kept through an edit and in Word; and the font its words are named in,
+ * which is a font a person has and never the recognition layer's own.
+ *
+ * @param {Walk} walk
+ */
+export async function walkScannedList(walk) {
+  const { page, output, open, command, saveTo, step } = walk;
+  const items = ['Water the bed early', 'Order seeds in March', 'Check every label'];
+  const saved = join(output, 'list-recognised.pdf');
+  const { openPdfium, pageText, pdfiumWriter } = await import('../../packages/kernel/dist/pdfiumFfi.js');
+  bindNativeEngine(root);
+  openPdfium(pdfiumLibrary(root));
+  /** Page 1's lines as PDFium reads the saved file. @param {string} path */
+  const linesOf = async (path) => {
+    const session = await pdfiumWriter.open(new Uint8Array(readFileSync(path)));
+    try {
+      return (await pageText(session, 0)).split(/\r?\n/u).map((line) => line.trim()).filter((line) => line !== '');
+    } finally {
+      await pdfiumWriter.close(session);
+    }
+  };
+
+  await step('SCANNED LIST: recognised and saved; READ BACK each item beginning with its bullet, and a line that begins with e kept', async () => {
+    const drawn = await PDFDocument.create();
+    const font = await drawn.embedFont(StandardFonts.Helvetica);
+    const sheet = drawn.addPage([420, 300]);
+    sheet.drawText('Garden plan', { font, size: 18, x: 40, y: 250 });
+    items.forEach((words, at) => {
+      sheet.drawCircle({ x: 45, y: 214 - at * 26, size: 2.6, color: rgb(0, 0, 0) });
+      sheet.drawText(words, { font, size: 14, x: 60, y: 210 - at * 26 });
+    });
+    sheet.drawText('each visit ends at noon', { font, size: 14, x: 40, y: 110 });
+    const path = join(output, 'input-list.pdf');
+    writeFileSync(path, await scannedCopy(await drawn.save()));
+    await open(path);
+    await command('Make scanned pages searchable');
+    const window = page.getByRole('dialog', { name: 'Recognise text', exact: true });
+    await window.locator('[data-ocr-language="eng"]').check();
+    for (const language of await window.locator('[data-ocr-language]:checked').evaluateAll((all) => all.map((each) => each.getAttribute('data-ocr-language')))) {
+      if (language !== 'eng') await window.locator(`[data-ocr-language="${String(language)}"]`).uncheck();
+    }
+    await window.getByRole('button', { name: 'Recognise', exact: true }).click();
+    await recognitionTold(walk);
+    await saveCopy(walk, saved);
+    const lines = await linesOf(saved);
+    expect(lines).toStrictEqual(['Garden plan', ...items.map((words) => `• ${words}`), 'each visit ends at noon']);
+    return { lines };
+  });
+
+  await step('SCANNED LIST: an item edited in the editor, which names a font a person has; saved, READ BACK its new words and every bullet', async () => {
+    await open(saved);
+    await command('Edit text on the page');
+    const line = page.locator('[data-text-layer="0"]:visible [data-text-line]', { hasText: items[1] ?? '' }).first();
+    await expect(page.locator('[data-text-edit-layer="0"] [data-text-block]').first()).toBeVisible({ timeout: 60_000 });
+    const box = await line.boundingBox();
+    if (box === null) throw new Error('the item is not drawn');
+    await page.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2);
+    const surface = page.locator('[data-kit-surface]');
+    await expect(surface).toBeVisible({ timeout: 30_000 });
+    // ONE PRESS OPENS THE BLOCK AS A BOX; Enter puts the caret in its words, at the end of the line the press was on.
+    if ((await page.locator('[data-kit-frame]').getAttribute('data-kit-mode')) !== 'text') await page.mouse.dblclick(box.x + box.width * 0.6, box.y + box.height / 2);
+    await page.keyboard.press('End');
+    await page.keyboard.type(' and April');
+    // THE FONT THE PANEL NAMES: a family a person has, and the recognition layer's own in no field of it.
+    const properties = page.locator('[data-text-properties]');
+    await expect(properties.getByRole('button', { name: /^Font: (?!As on the page)/u }).first()).toBeVisible({ timeout: 30_000 });
+    const fields = await properties.evaluate((panel) => [panel, ...panel.querySelectorAll('input, select, button')].map((each) => `${each.getAttribute('aria-label') ?? ''} ${String(Reflect.get(each, 'value') ?? '')} ${each === panel ? '' : (each.textContent ?? '')}`.trim()).filter((each) => each !== '').join(' | '));
+    expect(fields).toMatch(/Arial|Helvetica|Arimo|Calibri|Times|Carlito|Liberation/u);
+    expect(fields).not.toMatch(/glyph-?less/iu);
+    const before = await writesDone(page);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await writesLanded(page, before);
+    await command('Edit text on the page');
+    const edited = join(output, 'list-edited.pdf');
+    await saveCopy(walk, edited);
+    const lines = await linesOf(edited);
+    // THE NEW WORDS WRAP UNDER THEIR OWN ITEM, whose box is as wide as it was, and each item keeps its one bullet.
+    const said = lines.map((each) => each.replaceAll(/\s+/gu, ' '));
+    expect(said.filter((each) => each.startsWith('•')).sort()).toStrictEqual(['• Check every label', '• Order seeds in March', '• Water the bed early']);
+    expect(said).toContain('and April');
+    return { lines, fields: fields.slice(0, 500) };
+  });
+
+  await step('SCANNED LIST: exported to Word; READ BACK each item with its bullet, in a font Word has', async () => {
+    await open(saved);
+    const path = join(output, 'list.docx');
+    await saveTo(path);
+    await command('Export to Word…');
+    await page.getByRole('dialog').getByRole('button', { name: 'Choose where to save…', exact: true }).click();
+    await expect.poll(() => existsSync(path) && readFileSync(path).length > 0, { timeout: 120_000 }).toBe(true);
+    await page.waitForTimeout(1000);
+    const text = officeText(path);
+    expect(items.filter((words) => !text.includes(`• ${words}`))).toStrictEqual([]);
+    const raw = Object.values(unzipSync(new Uint8Array(readFileSync(path)))).map((part) => strFromU8(part, true)).join('');
+    expect(raw).not.toMatch(/glyph-?less/iu);
+    return { items: items.length };
+  });
+}
+
+/**
+ * *Save a smaller copy* at a size a person types: one the file can be, one it cannot, and one that is no size.
+ *
+ * @param {Walk} walk
+ */
+export async function walkChosenSize(walk) {
+  const { page, output, open, command, saveTo, step } = walk;
+  const original = join(output, 'input-photograph.pdf');
+  const window = () => page.getByRole('dialog', { name: 'Save a smaller copy', exact: true });
+  /** The window open, the size typed in kilobytes, measured, and what it says. @param {string} amount */
+  const measured = async (amount) => {
+    await command('Save a smaller copy…');
+    await window().getByLabel('A size I choose', { exact: true }).check();
+    await window().getByRole('radio', { name: 'KB', exact: true }).or(window().getByRole('button', { name: 'KB', exact: true })).first().click();
+    await window().getByLabel('Size', { exact: true }).fill(amount);
+    await window().getByRole('button', { name: 'Check the size', exact: true }).click();
+    const said = window().getByRole('status');
+    await expect(said).toBeVisible({ timeout: 180_000 });
+    return (await said.innerText()).trim();
+  };
+  /** Saves what was measured and answers its size and its pictures. @param {string} path */
+  const savedAt = async (path) => {
+    await saveTo(path);
+    await window().getByRole('button', { name: 'Choose where to save…', exact: true }).click();
+    await expect.poll(() => existsSync(path) && statSync(path).size > 0, { timeout: 60_000 }).toBe(true);
+    await page.waitForTimeout(800);
+    const held = await PDFDocument.load(await readFile(path), { updateMetadata: false });
+    const pictures = held.context.enumerateIndirectObjects().filter(([, each]) => each instanceof PDFRawStream && each.dict.get(PDFName.of('Subtype')) === PDFName.of('Image')).length;
+    return { bytes: statSync(path).size, pictures, words: ((await savedWords(path))[0] ?? '').trim() };
+  };
+
+  await step('A SIZE I CHOOSE: 300 KB asked of a large photograph; the copy saved, READ BACK no larger, its picture and words in it', async () => {
+    const made = await PDFDocument.create();
+    const font = await made.embedFont(StandardFonts.Helvetica);
+    let seed = 7;
+    // A PHOTOGRAPH, kept as one: smooth light with grain, in a JPEG. A picture stored without loss stays so, whatever size
+    // is asked for (`mz_rewrite_images`), and would say nothing about this window.
+    const photograph = await made.embedJpg(await sharp(
+      pngOf(1600, 1200, (x, y) => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        const grain = (seed / 2147483648 - 0.5) * 30;
+        const light = (/** @type {number} */ base) => Math.max(0, Math.min(255, Math.round(base + grain)));
+        return [light(90 + x / 12), light(120 + y / 14), light(200 - (x + y) / 24), 255];
+      }),
+    ).jpeg({ quality: 97, chromaSubsampling: '4:4:4' }).toBuffer());
+    const sheet = made.addPage([612, 792]);
+    sheet.drawImage(photograph, { x: 56, y: 320, width: 500, height: 375 });
+    sheet.drawText('The garden in spring', { font, size: 16, x: 56, y: 280 });
+    writeFileSync(original, await made.save());
+    const before = statSync(original).size;
+    expect(before).toBeGreaterThan(1024 * 1024);
+    await open(original);
+    const said = await measured('300');
+    expect(said).toMatch(/% smaller\./u);
+    const copy = await savedAt(join(output, 'photograph-300kb.pdf'));
+    expect(copy.bytes).toBeLessThanOrEqual(300 * 1024);
+    expect([copy.pictures, copy.words]).toStrictEqual([1, 'The garden in spring']);
+    expect(statSync(original).size).toBe(before);
+    return { before, said, ...copy };
+  });
+
+  await step('A SIZE I CHOOSE: 2 KB, which the file cannot be: the smallest it can go is said, offered and saved; no size at all is refused in words', async () => {
+    await open(original);
+    const said = await measured('2');
+    expect(said).toContain('The smallest this file can go is');
+    const copy = await savedAt(join(output, 'photograph-smallest.pdf'));
+    expect(copy.bytes).toBeGreaterThan(2 * 1024);
+    expect(copy.bytes).toBeLessThan(statSync(original).size / 4);
+    expect([copy.pictures, copy.words]).toStrictEqual([1, 'The garden in spring']);
+    await command('Save a smaller copy…');
+    await window().getByLabel('A size I choose', { exact: true }).check();
+    await window().getByLabel('Size', { exact: true }).fill('soon');
+    await expect(window()).toContainText('Type a size from');
+    await expect(window().getByRole('button', { name: 'Check the size', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    return { said, ...copy };
+  });
+}
+
+/**
+ * The note that asks for a Store review, in copies of the app started over a record that is due: the invitation, then
+ * *did you post it* once the Store was opened, then nothing. The Store itself is never opened: the copy's one way to it is
+ * answered here and what it was asked for kept.
+ *
+ * @param {Walk} walk
+ */
+export async function walkReviewNote(walk) {
+  const { output, step } = walk;
+  const appData = join(output, 'review-app-data');
+  const file = join(appData, 'engagement.json');
+  const DAY = 86_400_000;
+  mkdirSync(appData, { recursive: true });
+  writeFileSync(file, JSON.stringify({ installDate: Date.now() - 10 * DAY, sessions: 4, lastPromptAt: null, promptCount: 0, storeOpenedAt: null, reviewedAt: null }));
+  const record = () => JSON.parse(readFileSync(file, 'utf8'));
+  /** Four days later, as the record says it: every date moved back. */
+  const later = () => {
+    const held = record();
+    const moved = Object.fromEntries(Object.entries(held).map(([key, value]) => [key, key.endsWith('At') || key === 'installDate' ? (value === null ? null : value - 4 * DAY) : value]));
+    writeFileSync(file, JSON.stringify(moved));
+  };
+  /** A copy of the app over that record, its way to the Store answered. */
+  const started = async () => {
+    const copy = await startWalk('release-items-review', { appData });
+    await copy.app.evaluate(({ shell }) => {
+      /** @type {string[]} */
+      const opened = [];
+      Reflect.set(globalThis, 'monsteraWalkOpened', opened);
+      shell.openExternal = async (/** @type {string} */ address) => {
+        opened.push(address);
+      };
+    });
+    return { ...copy, note: copy.page.locator('.m-review-prompt'), opened: () => copy.app.evaluate(() => /** @type {string[]} */ (Reflect.get(globalThis, 'monsteraWalkOpened'))) };
+  };
+
+  await step('REVIEW NOTE: due, it stands at the foot of the window and takes nothing over; Rate now opens the Store’s review page and it goes', async (photograph) => {
+    const copy = await started();
+    try {
+      await expect(copy.note).toBeVisible({ timeout: 60_000 });
+      const said = (await copy.note.innerText()).replaceAll(/\s+/gu, ' ');
+      expect(said).toContain('a short review in the Microsoft Store');
+      // THE WINDOW STILL WORKS BEHIND IT: no dialog, and the Open button takes a press.
+      await expect(copy.page.getByRole('dialog')).toHaveCount(0);
+      await photograph(copy.page);
+      await copy.note.getByRole('button', { name: 'Rate now', exact: true }).click();
+      await expect(copy.note).toHaveCount(0);
+      await expect.poll(copy.opened, { timeout: 10_000 }).toHaveLength(1);
+      const [address = ''] = await copy.opened();
+      // THE STORE'S PAGE FOR MONSTERA: its review page in a Store install, the same product's web page in this build.
+      expect(address).toMatch(/^(?:ms-windows-store:\/\/review\/\?ProductId=|https:\/\/apps\.microsoft\.com\/detail\/)9NHV3B1PV3XS$/u);
+      await expect.poll(() => record().storeOpenedAt, { timeout: 10_000 }).not.toBeNull();
+      return { said, address };
+    } finally {
+      await copy.app.close();
+    }
+  });
+
+  await step('REVIEW NOTE: four days on it asks whether the review was posted; Yes is thanked, and four days after that nothing is asked', async (photograph) => {
+    later();
+    const copy = await started();
+    try {
+      await expect(copy.note).toContainText('Did you post your review?', { timeout: 60_000 });
+      await photograph(copy.page);
+      await copy.note.getByRole('button', { name: 'Yes', exact: true }).click();
+      await expect(copy.page.getByText('Thank you! We won’t ask again.')).toBeVisible({ timeout: 10_000 });
+      await expect.poll(() => record().reviewedAt, { timeout: 10_000 }).not.toBeNull();
+      expect(await copy.opened()).toStrictEqual([]);
+    } finally {
+      await copy.app.close();
+    }
+    later();
+    const last = await started();
+    try {
+      // LONGER THAN THE WINDOW'S OWN LOOK FOR A CALM MOMENT, twice over.
+      await last.page.waitForTimeout(12_000);
+      await expect(last.note).toHaveCount(0);
+      return { reviewed: record().reviewedAt !== null };
+    } finally {
+      await last.app.close();
+    }
+  });
+}
+
+/**
+ * Monstera's own failure said as its own, in a copy of the app whose layers are answered with one: the list says what went
+ * wrong and whose fault it is, and *Try again* reads it.
+ *
+ * @param {Walk} walk
+ */
+export async function walkFailureWords(walk) {
+  const { output, step } = walk;
+  await step('A FAILURE OF MONSTERA’S: a list it could not read says so as its own failure, and Try again reads it', async (photograph) => {
+    const path = join(output, 'input-failure.pdf');
+    await madeDocument(path, 1);
+    const copy = await startWalk('release-items-failure', { appData: join(output, 'failure-app-data') });
+    /** @param {unknown} answer */
+    const layersAnswer = (answer) =>
+      copy.app.evaluate(({ ipcMain }, given) => {
+        ipcMain.removeHandler('document.layers');
+        ipcMain.handle('document.layers', () => given);
+      }, answer);
+    try {
+      await copy.open(path);
+      await layersAnswer({ ok: false, error: { code: 'internal', incident: 'i-walk' } });
+      await copy.command('Layers panel');
+      const list = copy.page.getByRole('region', { name: 'Layers', exact: true }).or(copy.page.locator('.m-layers'));
+      await expect(list.first()).toContainText('Something went wrong in Monstera, so the layers aren’t shown.', { timeout: 30_000 });
+      const said = (await list.first().innerText()).replaceAll(/\s+/gu, ' ');
+      await photograph(copy.page);
+      await layersAnswer({ ok: true, value: { version: 1, layers: [{ index: 0, name: 'Measurements', visible: true }], next: null, truncated: false } });
+      await list.first().getByRole('button', { name: 'Try again', exact: true }).click();
+      await expect(list.first()).toContainText('Measurements', { timeout: 30_000 });
+      return { said };
+    } finally {
+      await copy.app.close();
+    }
+  });
+}
+
 /** A page's worth of words, since a few over a picture are a photograph with a caption and not a page that has its text. */
 const OTHERS = Array.from({ length: 18 }, (_, row) => `Hidden words of another program, line ${String(row + 1)} of its page`);
 
@@ -629,4 +932,8 @@ export const RELEASE_ITEMS = {
   'one-redaction': walkOneRedaction,
   'signed-documents': walkSignedDocuments,
   'right-to-left-recognition': walkRightToLeftRecognition,
+  'scanned-list': walkScannedList,
+  'chosen-size': walkChosenSize,
+  'review-note': walkReviewNote,
+  'failure-words': walkFailureWords,
 };
