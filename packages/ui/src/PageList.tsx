@@ -249,6 +249,11 @@ export interface PageListProps {
   readonly onFollowLink: ((followed: FollowedLink) => void) | undefined;
   /** Whether each link's edge is drawn: the Comment section is on show, where links are made. */
   readonly linksOutlined: boolean;
+  /**
+   * Told a page on show whose Hebrew or Arabic an earlier version's recognition wrote backwards (ADR-0301 Decision 4).
+   * Every time one is shown: whoever is told decides how often to say so.
+   */
+  readonly onEarlierLayer?: ((page: number) => void) | undefined;
   /** Whether a form's fields are washed and its required ones outlined (`viewing.highlight-fields`, ADR-0226). */
   readonly fieldsHighlighted?: boolean;
   /**
@@ -591,6 +596,7 @@ export function PageList({
   rulers,
   showGrid,
   onFollowLink,
+  onEarlierLayer,
   linksOutlined,
   fieldsHighlighted = true,
   onFillField,
@@ -777,6 +783,10 @@ export function PageList({
   const selectedFieldKeys = fieldSelection?.selected;
   const selectedByPage = useMemo(() => keysByPage(selectedFieldKeys ?? []), [selectedFieldKeys]);
   const pageText = usePageText(client, docId, version, firstFrame ? new Set([...settled, ...selectedPages]) : NOTHING_VISIBLE);
+  const earlierPage = [...pageText].find(([, answer]) => answer.earlierLayer)?.[0];
+  useEffect(() => {
+    if (earlierPage !== undefined) onEarlierLayer?.(earlierPage);
+  }, [earlierPage, onEarlierLayer]);
   // THE LINKS ON WHAT IS ON SCREEN (ADR-0167), after the first frame for the text's reason, and only where this list
   // follows links: a list with nothing to hand a press to reads nothing to draw.
   const pageLinks = usePageLinks(

@@ -3,6 +3,7 @@ import type { DocId, DocVersion } from '@monstera/shared';
 
 import { OCR_DIALOG_ID, openingLanguages } from '../dialogs/ocr.js';
 import type { ScanReader } from '../dialogs/scanReader.js';
+import { OCR_AGAIN_DIALOG_ID, OCR_AGAIN_RESULT } from '../dialogs/ocrAgain.js';
 import { OCR_OUTCOME_DIALOG_ID, type RecognisedWalk } from '../dialogs/ocrOutcome.js';
 import { OCR_RESULT } from '../dialogs/ocrResult.js';
 import { ENHANCE_OUTCOME_DIALOG_ID } from '../dialogs/enhanceOutcome.js';
@@ -77,6 +78,10 @@ import { copyProblemOf } from './copyProblem.js';
  * is this page made of* is the detector's question and the region row will want to
  * recognise a rectangle on a page full of text.
  *
+ * **Text MONSTERA recognised is not text the page has** (ADR-0301): such a page is a picture still, and reading it again
+ * replaces its layer. Chosen pages are read again because they were chosen. *All pages* asks first, with how many there
+ * are, because four hundred pages read again is an hour nobody may have meant.
+ *
  * The read is one channel call per page in scope, which is the cost of asking
  * honestly rather than guessing: the alternative is recognising every page and
  * paying four seconds each to find out.
@@ -138,12 +143,29 @@ export function recogniseTextCommand(
         return;
       }
 
-      const targets =
-        parsed.data.pages === 'all'
-          ? Array.from({ length: pageCount }, (_unused, index) => index)
-          : parsed.data.pages;
-
-      const walked = await recogniseScope(deps, docId, targets, parsed.data.languages);
+      let walked: RecognisedWalk;
+      if (parsed.data.pages === 'all') {
+        const all = Array.from({ length: pageCount }, (_unused, index) => index);
+        const known = await pagesMadeOf(deps, docId, all);
+        if (known === undefined) return;
+        const scanned = [...known.values()].filter((page) => page.kind === 'image-only');
+        const recognised = scanned.filter((page) => page.ownLayer !== 'none');
+        let already: Already = 'left';
+        if (recognised.length > 0) {
+          const chosen = OCR_AGAIN_RESULT.safeParse(
+            await deps.ask(OCR_AGAIN_DIALOG_ID, {
+              recognised: recognised.length,
+              fresh: scanned.length - recognised.length,
+              earlier: recognised.some((page) => page.ownLayer === 'earlier'),
+            }),
+          );
+          if (!chosen.success) return;
+          already = chosen.data === 'again' ? 'read-again' : 'left';
+        }
+        walked = await recogniseScope(deps, docId, all, parsed.data.languages, 'built-in', already, known);
+      } else {
+        walked = await recogniseScope(deps, docId, parsed.data.pages, parsed.data.languages, 'built-in', 'read-again');
+      }
 
       // REPORTED EVEN WHEN IT DID NOTHING, because *nothing needed recognising* is
       // the one outcome a reader cannot see in their document — and reported after
@@ -292,6 +314,46 @@ export function straightenScansCommand(
   };
 }
 
+/** What a page is made of, as `document.pageTextLayer` answers it, without its text. */
+interface PageMadeOf {
+  readonly kind: 'text' | 'image-only' | 'empty';
+  readonly ownLayer: 'none' | 'current' | 'earlier';
+}
+
+/**
+ * What a walk does with a page Monstera has recognised already: `left`, as every walk nobody asked for leaves it (an
+ * export's, the searchable copy's, the editable presentation's), or `read-again`, its layer replaced, where a person chose
+ * so (ADR-0301 Decision 4).
+ */
+export type Already = 'left' | 'read-again';
+
+/**
+ * What each of `pages` is made of, read with progress and a cancel: `undefined` where it was cancelled, and the pages up to
+ * one that could not be read.
+ */
+async function pagesMadeOf(
+  deps: Pick<DocumentCommandDeps, 'client'> & { readonly track: TrackTask },
+  docId: DocId,
+  pages: readonly number[],
+): Promise<ReadonlyMap<number, PageMadeOf> | undefined> {
+  const task = deps.track(ENHANCE_PROGRESS, pages.length);
+  const found = new Map<number, PageMadeOf>();
+  try {
+    for (const [at, page] of pages.entries()) {
+      if (task.signal.aborted) return undefined;
+      const layer = await deps.client['document.pageTextLayer']({ docId, page, limit: MAX_TEXT_LAYER_LINES });
+      // A PAGE THAT CANNOT BE READ ends the look and not the recognition: the walk asks for what is not known here, does the
+      // pages before that one and stops at it, as it always did.
+      if (!layer.ok) break;
+      found.set(page, { kind: layer.value.kind, ownLayer: layer.value.ownLayer });
+      task.step(at + 1);
+    }
+  } finally {
+    task.end();
+  }
+  return found;
+}
+
 /**
  * Recognises the image-only pages of a scope, one command each.
  *
@@ -314,6 +376,9 @@ export async function recogniseScope(
    * which is only ever asked for by an export whose dialog said so; the OCR dialog's own scopes read with `built-in`.
    */
   reader: ScanReader = 'built-in',
+  already: Already = 'left',
+  /** What the pages are made of where the caller has read that, so none is asked twice. */
+  known?: ReadonlyMap<number, PageMadeOf>,
 ): Promise<RecognisedWalk> {
   const task = deps.track(OCR_PROGRESS, targets.length);
   // THE WALK IS ONE UNDO STEP (ADR-0200): each page's write names the version the page before it produced. A cancelled walk
@@ -329,19 +394,23 @@ export async function recogniseScope(
   try {
     for (const target of targets) {
       if (aborted()) break;
-      const layer = await deps.client['document.pageTextLayer']({
-        docId,
-        page: target,
-        limit: MAX_TEXT_LAYER_LINES,
-      });
-      if (aborted()) break;
-      if (!layer.ok) break;
-      if (layer.value.kind !== 'image-only') {
+      let made = known?.get(target);
+      if (made === undefined) {
+        const layer = await deps.client['document.pageTextLayer']({
+          docId,
+          page: target,
+          limit: MAX_TEXT_LAYER_LINES,
+        });
+        if (aborted()) break;
+        if (!layer.ok) break;
+        made = { kind: layer.value.kind, ownLayer: layer.value.ownLayer };
+      }
+      if (made.kind !== 'image-only' || (already === 'left' && made.ownLayer !== 'none')) {
         // A BLANK PAGE IS SKIPPED TOO, and it is not counted as one that
         // already had text: `'empty'` is *no raster and no text*, so there is
         // nothing on it to read. Counting it with the skipped pages would tell
-        // a reader a blank sheet already carried words.
-        if (layer.value.kind === 'text') skipped += 1;
+        // a reader a blank sheet already carried words. A RECOGNISED PAGE HAS ITS TEXT, so it counts.
+        if (made.kind !== 'empty') skipped += 1;
         done += 1;
         task.step(done);
         continue;

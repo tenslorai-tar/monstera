@@ -449,6 +449,10 @@ export const DIALOG_SAMPLES: Readonly<Record<string, readonly DialogSample[]>> =
     { state: 'opened', props: { providers: ['anthropic', 'openai'], pageCount: 12, hasSelection: true } },
     { state: 'no-provider', props: { providers: [], pageCount: 12, hasSelection: false } },
   ],
+  'dialog.ocr-again': [
+    { state: 'some', props: { recognised: 12, fresh: 3, earlier: false } },
+    { state: 'every', props: { recognised: 1, fresh: 0, earlier: true } },
+  ],
   'dialog.ocr-outcome': [
     { state: 'opened', props: { recognised: 4, skipped: 0, stopped: false } },
     { state: 'stopped', props: { recognised: 3, skipped: 2, stopped: true } },

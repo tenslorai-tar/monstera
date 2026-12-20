@@ -142,6 +142,7 @@ import {
   type RegionRequest,
   type PageImageRequest,
   type SnapshotWrite,
+  type OwnLayer,
   type PageKind,
   type TextLayerLine,
   type TextMatch,
@@ -2564,6 +2565,8 @@ export interface PageTextLayerResult {
   readonly truncated: boolean;
   /** What the page is made of, so an empty layer can say why. See `pageKindOf`. */
   readonly kind: PageKind;
+  /** Whether the page carries Monstera's own recognised text. See `ownLayerOf`. */
+  readonly ownLayer: OwnLayer;
 }
 
 /**

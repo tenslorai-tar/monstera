@@ -179,7 +179,8 @@ describe('writeRecognisedText', () => {
     // is what makes writing per WORD free: the words carry their own geometry and
     // the reader still answers a line.
     expect(layer.lines[0]?.text).toBe('Monstera deliciosa');
-    expect(layer.kind).toBe('text');
+    // THE LAYER IS THERE AND IS NOT THE PAGE'S TEXT (ADR-0301 Decision 3): this page has no picture and nothing else.
+    expect([layer.kind, layer.ownLayer]).toStrictEqual(['empty', 'current']);
   });
 
   it('places the line where the words were placed, in display space', async () => {
@@ -270,24 +271,16 @@ describe('writeRecognisedText', () => {
     }
   });
 
-  it('keeps every right-to-left codepoint, in the reading order MuPDF answers', async () => {
+  it('gives a right-to-left word back as it was typed, and never its mirror image', async () => {
     const text = 'מונסטרה';
     const bytes = await written([
       recognised([72, 700, 200, 716], [{ text, box: [72, 700, 200, 716] }]),
     ]);
 
     const read = layerOf(bytes).lines[0]?.text ?? '';
-    // EXACTLY REVERSED, asserted as a string rather than as a set: MuPDF applies
-    // bidi reordering to an RTL run and answers it in visual order. Stating it as
-    // the reverse is what separates *reordered* from *some characters lost*,
-    // which a set comparison could not.
-    // `Array.from` RATHER THAN A SPREAD, which the lint rule bans for a reason
-    // that does not apply and would be wrong to disable: it warns that codepoints
-    // are not graphemes. Here the unit genuinely is the codepoint — it is what
-    // MuPDF reorders and what the content stream carries — and this sample has no
-    // combining marks, so the two units coincide for it.
-    expect(read).toBe(Array.from(text).reverse().join(''));
-    expect(Array.from(read).sort()).toEqual(Array.from(text).sort());
+    // THE WORD TYPED. This case expected its mirror image until 2026-12-20 and called that MuPDF's reordering: it was the
+    // layer written backwards, and no reader found the word (`ocrTypedLine.test.ts` holds every shape of such a line).
+    expect(read).toBe(text);
   });
 
   it('paints nothing', async () => {

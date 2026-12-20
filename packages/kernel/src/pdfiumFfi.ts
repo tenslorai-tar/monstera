@@ -1091,6 +1091,8 @@ function walkRuns(
   >;
   /** Each object's text as PDFium answered it, by object index: the deck's input (`raws` in the walk). */
   readonly raws: ReadonlyMap<number, string>;
+  /** The objects whose right-to-left text is what they state it is, and so is as typed already. */
+  readonly stated: ReadonlySet<number>;
   /**
    * Where each run's last ADVANCE ends, by object index: the furthest right edge of its characters' loose boxes, which
    * is where text after it starts. A run's `right` is its ink's, and two strings of one width end their ink at
@@ -1121,6 +1123,8 @@ function walkRuns(
       if (!actualTexts.has(index)) actualTexts.set(index, actualTextOf(bindings, bindings.getObject(handle, index)));
       return actualTexts.get(index);
     };
+    /** Whether what was read of an object with right-to-left letters is what the object says its text is. */
+    const statesItsText = (index: number, read: string): boolean => hasRightToLeftLetter(read) && actualOf(index)?.trim() === read.trim();
     /** index -> the run being accumulated. Insertion order is reading order. */
     const runs = new Map<number, WalkedRun>();
     /** The runs whose last character is a space the text page GENERATED, not one an object draws. */
@@ -1333,8 +1337,11 @@ function walkRuns(
       runs: new Map(
         [...runs.entries()]
           .filter(([, run]) => Number.isFinite(run.left))
-          .map(([index, run]) => [index, { ...run, drawn: readBackOf(run.text), text: logicalOf(run.text) }] as const),
+          // AN OBJECT THAT STATES ITS TEXT is answered as it states it, which is as typed: a recognised Hebrew line
+          // (`ocrTypedLine.ts`, ADR-0301). There is no reading to undo, and undoing one put its words in another order.
+          .map(([index, run]) => [index, statesItsText(index, run.text) ? { ...run, drawn: drawnOrder(run.text) } : { ...run, drawn: readBackOf(run.text), text: logicalOf(run.text) }] as const),
       ),
+      stated: new Set([...runs.entries()].flatMap(([index, run]) => (statesItsText(index, run.text) ? [index] : []))),
       // WHAT PDFIUM ANSWERED for each object, before `logicalOf` turned it into the order typed. The editable deck reorders it
       // from the characters' places (`readingOrder.ts`), which holds for every producer where the editor's model of PDFium's
       // answer holds for the ones it was measured on. Beside the runs and not on them: a field on a run reaches the strict wire.
@@ -5377,7 +5384,7 @@ export async function pageContent(session: PdfiumSession, page: number): Promise
         // NO CLIPS: a comparison's read, which groups no block a writer sets.
         runs: joinedWalk(bindings, handle, walked, null).map(({ members, drawn: _drawn, ...run }) => {
           const raw = members.map((member) => walked.raws.get(member) ?? '').join('');
-          return rightToLeftCount(raw) === 0
+          return rightToLeftCount(raw) === 0 || members.every((member) => walked.stated.has(member))
             ? run
             : {
                 ...run,

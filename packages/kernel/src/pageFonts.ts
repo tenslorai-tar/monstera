@@ -1,4 +1,5 @@
 import { glyphProcedureContours } from './drawnWeight.js';
+import { isOwnLayerFont } from './glyphlessFontName.js';
 import { Font, type PDFObject } from './mupdfRaw.js';
 import { bufferBytes } from './mupdfWriter.js';
 import { withoutSubsetTag } from './subsetName.js';
@@ -370,7 +371,9 @@ function read(resource: string, font: PDFObject, standard: StandardFontTables): 
     const ordering = cidInfo.isDictionary() ? resolved(cidInfo.get('Ordering')) : null;
     const identity = ordering !== null && ordering.isString() && ordering.asString() === 'Identity';
     const programless = !descriptor.isDictionary() || ['FontFile', 'FontFile2', 'FontFile3'].every((key) => descriptor.get(key).isNull());
-    paintsNothing = identity && programless;
+    // AND MONSTERA'S OWN LAYER BY ITS NAME: the font of its right-to-left lines carries a program of plain boxes, which
+    // measure the words and are never painted (`ocrTypedLine.ts`), so a word set in it to be seen would be a row of them.
+    paintsNothing = (identity && programless) || isOwnLayerFont(withoutSubsetTag(nameOf(font.get('BaseFont')) ?? ''));
   } else {
     width = simpleWidths(font, 0.001);
     draws = () => true;

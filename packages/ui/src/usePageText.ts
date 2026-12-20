@@ -20,8 +20,14 @@ export interface PageTextAnswer {
    *
    * The renderer says so; it does not say *scanned*, because the kernel did not
    * (see the channel's own note).
+   *
+   * OF A PAGE MONSTERA HAS RECOGNISED IT IS `'text'` HERE, whatever the channel says the page is made of: the channel
+   * answers a recognised scan is still a picture, so it can be read again (ADR-0301), and what this says to a reader is
+   * whether there is text to select, which there is.
    */
   readonly kind: 'text' | 'image-only' | 'empty';
+  /** Whether an earlier version wrote this page's Hebrew or Arabic backwards: it can be selected and not found. */
+  readonly earlierLayer: boolean;
 }
 
 /**
@@ -145,7 +151,11 @@ export function usePageText(
         // at, which can have moved since this effect started — showing it would
         // put a layer from one document over the raster of another.
         if (answer.value.version !== version) continue;
-        gathered.set(page, { lines: answer.value.lines, kind: answer.value.kind });
+        gathered.set(page, {
+          lines: answer.value.lines,
+          kind: answer.value.ownLayer === 'none' ? answer.value.kind : 'text',
+          earlierLayer: answer.value.ownLayer === 'earlier',
+        });
       }
       if (stopped()) return;
       // THE PAGES STILL WANTED keep the answer they had — the same object, so their layers keep their nodes — and a

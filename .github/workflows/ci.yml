@@ -635,6 +635,11 @@ jobs:
       - name: Prove a scanned list's bullets are read as bullets
         run: node scripts/ci/annotate.mjs scripts/proofs/scanBullets.proof.mjs
 
+      # ADR-0301: Hebrew and Arabic as a recognition writes them, read by the engine
+      # Chrome and Edge show a PDF with, at each rotation. No model is needed.
+      - name: Prove a recognised right-to-left line reads as it was typed
+        run: node scripts/ci/annotate.mjs scripts/proofs/rtlRecognition.proof.mjs
+
       # E2's accuracy score. The corpus is not here, so what runs on the Windows
       # leg is the pair of controls — a constructed page both engines must agree
       # on completely, and two resolution cases proving the scorer can report a

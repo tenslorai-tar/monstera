@@ -290,6 +290,23 @@ export const SCAN_BULLETS = [
 ];
 
 /**
+ * The right-to-left recognition proof's modules: the layer's writer and what it writes such a line by, and the readers a
+ * person meets it through, PDFium's, Edit text's and the Word export's.
+ *
+ * @type {BuildEdge[]}
+ */
+export const RTL_RECOGNITION = [
+  ['packages/kernel/src/ocrTypedLine.ts', 'packages/kernel/dist/ocrTypedLine.js', 'tsc'],
+  ['packages/kernel/src/ocrTextLayer.ts', 'packages/kernel/dist/ocrTextLayer.js', 'tsc'],
+  ['packages/kernel/src/bidiOrder.ts', 'packages/kernel/dist/bidiOrder.js', 'tsc'],
+  ['packages/kernel/src/wordPictures.ts', 'packages/kernel/dist/wordPictures.js', 'tsc'],
+  ['packages/kernel/src/textLines.ts', 'packages/kernel/dist/textLines.js', 'tsc'],
+  ['packages/kernel/src/pdfiumFfi.ts', 'packages/kernel/dist/pdfiumFfi.js', 'tsc'],
+  ['packages/kernel/src/mupdfWriter.ts', 'packages/kernel/dist/mupdfWriter.js', 'tsc'],
+  ['packages/shared/src/index.ts', 'packages/shared/dist/index.js', 'tsc'],
+];
+
+/**
  * The application's form of invariant 9's download rule.
  *
  * One module, and it is the only one that matters: `proof:verifieddownload`
@@ -772,6 +789,8 @@ export const ARTEFACT_EDGES = {
   'proof:scantable': SCAN_TABLE,
   // A bulleted scan, read with real recognition (2026-12-19). Registered with its entry.
   'proof:scanbullets': SCAN_BULLETS,
+  // Hebrew and Arabic as a recognition writes them, read by PDFium (ADR-0301). Registered with its entry.
+  'proof:rtlrecognition': RTL_RECOGNITION,
   // THE EIGHTH, and the first found by READING the scan rather than by the scan:
   // it imports the bare specifier `@monstera/kernel`, which resolves to `dist`
   // through the exports map, where `IMPORTS_A_BUILD` looks for a `/dist/` path.

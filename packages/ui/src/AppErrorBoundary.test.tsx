@@ -100,6 +100,7 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
     lines: [],
     truncated: false,
     kind: 'empty' as const,
+    ownLayer: 'none' as const,
   },
   'document.recent': { entries: [], lastExitClean: true },
   'log.reveal': { revealed: false },

@@ -134,7 +134,7 @@ function client(): { readonly client: ContractClient; readonly sent: Sent[] } {
     // are about tabs, so the answer is empty rather than seeded.
     if (id === 'document.pageTextLayer') {
       return Promise.resolve(
-        ok({ version: asDocVersion(1), lines: [], truncated: false, kind: 'empty' as const }),
+        ok({ version: asDocVersion(1), lines: [], truncated: false, kind: 'empty' as const, ownLayer: 'none' as const }),
       );
     }
     if (id === 'ai.models') {

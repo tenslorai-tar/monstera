@@ -1,7 +1,7 @@
 import type { WordMode } from '@monstera/contract/host';
 import { isRecognitionFont } from '@monstera/shared';
 
-import { GLYPHLESS_FONT_NAME } from './glyphlessFontName.js';
+import { isOwnLayerFont } from './glyphlessFontName.js';
 import { type OoxmlPart, XML_DECLARATION, xmlText } from './ooxmlPackage.js';
 import type { PageSize } from './pageGeometry.js';
 import { withoutSubsetTag } from './subsetName.js';
@@ -342,7 +342,7 @@ function wordTable(table: PageTable, rich: boolean, area: PageSize): string {
  */
 export function evidencedTables(tables: readonly PageTable[], pageLines: readonly TextLine[] = []): readonly PageTable[] {
   const written: PageTable[] = [];
-  const recognisedLines = pageLines.filter((line) => withoutSubsetTag(line.font.name) === GLYPHLESS_FONT_NAME);
+  const recognisedLines = pageLines.filter((line) => isOwnLayerFont(withoutSubsetTag(line.font.name)));
   // COMPLETE OR NOT WRITTEN. The engine's read answers fewer columns than a grid has on most recognised layouts (a 3-column
   // grid came back as 2 in 6 of 7 shapes tried, 2026-10-08), so a table is written only when no recognised line of the page
   // sits beside its rows outside its own box: a missed column is then a page that stays text, never a table that lies.
@@ -370,7 +370,7 @@ export function evidencedTables(tables: readonly PageTable[], pageLines: readonl
     }
     const recognised = (row: PageTable['rows'][number]): boolean =>
       row.filter((cell) => cell.lines.length > 0).length >= 2 &&
-      row.every((cell) => cell.lines.every((line) => withoutSubsetTag(line.font.name) === GLYPHLESS_FONT_NAME));
+      row.every((cell) => cell.lines.every((line) => isOwnLayerFont(withoutSubsetTag(line.font.name))));
     let run: (typeof table.rows)[number][] = [];
     const close = (): void => {
       const candidate: PageTable = { columns: table.columns, rows: run, borders: null };

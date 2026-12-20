@@ -128,6 +128,14 @@ export const WARN_SIGNATURE_BREAK_DESCRIPTION = messageKey('setting.saving-warn-
 export const SIGNATURE_BREAK_TITLE = messageKey('dialog.signature-break.title');
 export const SIGNATURE_BREAK_EXPLAINS = messageKey('dialog.signature-break.explains');
 export const SIGNATURE_BREAK_APPLY = messageKey('dialog.signature-break.apply');
+export const OCR_AGAIN_TITLE = messageKey('dialog.ocr-again.title');
+export const OCR_AGAIN_EXPLAINS = messageKey('dialog.ocr-again.explains');
+export const OCR_AGAIN_FRESH = messageKey('dialog.ocr-again.fresh');
+export const OCR_AGAIN_EARLIER = messageKey('dialog.ocr-again.earlier');
+export const OCR_AGAIN_ALL = messageKey('dialog.ocr-again.all');
+export const OCR_AGAIN_NEW = messageKey('dialog.ocr-again.new');
+export const TOAST_EARLIER_LAYER = messageKey('toast.earlier-layer');
+export const TOAST_EARLIER_LAYER_READ = messageKey('toast.earlier-layer.read');
 export const SIGN_AGAIN_TITLE = messageKey('dialog.sign-again.title');
 export const SIGN_AGAIN_EXPLAINS = messageKey('dialog.sign-again.explains');
 export const SIGN_AGAIN_UNREADABLE = messageKey('dialog.sign-again.unreadable');
@@ -3826,6 +3834,19 @@ export const EN: Readonly<Record<MessageKey, string>> = {
   [SIGNATURE_BREAK_EXPLAINS]:
     '{count, plural, one {This document is digitally signed.} other {This document carries # digital signatures.}} Saving it now rewrites the whole file, so {count, plural, one {the signature} other {the signatures}} will no longer verify. Close this window to keep {count, plural, one {it} other {them}}: your changes stay open and unsaved.',
   [SIGNATURE_BREAK_APPLY]: 'Save anyway',
+  [OCR_AGAIN_TITLE]: 'Pages already recognised',
+  [OCR_AGAIN_EXPLAINS]:
+    '{count, plural, one {Monstera has already recognised the text on one page} other {Monstera has already recognised the text on # pages}}. Reading again replaces what it found before.',
+  [OCR_AGAIN_FRESH]: '{count, plural, one {One scanned page has not been read yet} other {# scanned pages have not been read yet}}.',
+  [OCR_AGAIN_EARLIER]:
+    'Some of it is Hebrew or Arabic that an earlier version of Monstera wrote backwards, so it cannot be found by searching. Reading those pages again puts it right.',
+  [OCR_AGAIN_ALL]: 'Read all again',
+  [OCR_AGAIN_NEW]: 'Only new pages',
+  // SAID ONCE FOR A DOCUMENT, and it stays until it is dismissed: nothing on the page shows the fault, only a search that
+  // finds nothing.
+  [TOAST_EARLIER_LAYER]:
+    'The Hebrew or Arabic text of this scan was recognised by an earlier version of Monstera and cannot be searched correctly. Recognise it again to put it right.',
+  [TOAST_EARLIER_LAYER_READ]: 'Recognise again…',
   [SIGN_AGAIN_TITLE]: 'This document is already signed',
   [SIGN_AGAIN_EXPLAINS]:
     '{count, plural, =0 {This document already carries a signature.} one {This document already carries 1 digital signature.} other {This document already carries # digital signatures.}} Your signature will be added after {count, plural, =0 {it} one {it} other {them}}. {count, plural, =0 {The earlier signature stays} one {The earlier signature stays} other {The earlier signatures stay}} valid, because nothing in the document is changed.',

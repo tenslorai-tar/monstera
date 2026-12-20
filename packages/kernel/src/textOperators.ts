@@ -895,6 +895,65 @@ function actualTextNamed(content: Uint8Array, operands: readonly Token[]): strin
   return undefined;
 }
 
+/** The entries of a marked sequence's properties that are read in place of what it shows (ISO 32000-2, 14.9.3 to 14.9.5). */
+export type StatementKey = 'ActualText' | 'Alt' | 'E';
+const STATEMENT_KEYS: ReadonlySet<string> = new Set<StatementKey>(['ActualText', 'Alt', 'E']);
+
+/** A marked sequence that says inline what its content is, with every code shown inside it. */
+export interface MarkedStatement {
+  /** Each such entry, its key and value as bytes `[start, end)` of the content, in the order written. */
+  readonly said: readonly { readonly key: StatementKey; readonly value: Uint8Array; readonly start: number; readonly end: number }[];
+  /** Its `/ActualText` decoded, where it has one. */
+  readonly actualText: string | undefined;
+  /** Every character code byte shown inside it, nested sequences included, in order. */
+  readonly codes: Uint8Array;
+}
+
+/**
+ * Every marked sequence of `content` that states its text inline, in the order they open: what is left of a line's words
+ * once some of them were taken off the page (`statedText.ts`). A property list named from the resources is not here; the
+ * burn-in reaches those through the resources.
+ */
+export function markedStatements(content: Uint8Array): readonly MarkedStatement[] {
+  const found: { said: MarkedStatement['said']; actualText: string | undefined; codes: number[] }[] = [];
+  const open: ((typeof found)[number] | null)[] = [];
+  let operands: Token[] = [];
+  const show = (token: Token | undefined): void => {
+    if (token?.kind === 'array') for (const item of token.items) show(item);
+    if (token?.kind === 'string') for (const each of open) each?.codes.push(...token.bytes);
+  };
+  for (const token of tokenise(content)) {
+    if (token.kind !== 'operator') {
+      operands.push(token);
+      continue;
+    }
+    if (token.value === 'BMC') open.push(null);
+    if (token.value === 'BDC') {
+      const said = saidInline(content, operands[1]);
+      const statement = said.length === 0 ? null : { said, actualText: actualTextNamed(content, operands), codes: [] };
+      if (statement !== null) found.push(statement);
+      open.push(statement);
+    }
+    if (token.value === 'EMC') open.pop();
+    if (token.value === 'Tj' || token.value === 'TJ' || token.value === "'" || token.value === '"') show(operands.at(-1));
+    operands = [];
+  }
+  return found.map(({ said, actualText, codes }) => ({ said, actualText, codes: Uint8Array.from(codes) }));
+}
+
+/** The {@link StatementKey} entries of an inline property list, placed in the content. */
+function saidInline(content: Uint8Array, properties: Token | undefined): MarkedStatement['said'] {
+  if (properties?.kind !== 'other' || content[properties.start] !== 0x3c || content[properties.start + 1] !== 0x3c) return [];
+  const from = properties.start + 2;
+  const inside = [...tokenise(content.subarray(from, Math.max(from, properties.end - 2)))];
+  return inside.flatMap((token, at) => {
+    const value = inside[at + 1];
+    return token.kind === 'name' && STATEMENT_KEYS.has(token.value) && value?.kind === 'string'
+      ? [{ key: token.value as StatementKey, value: value.bytes, start: from + token.start, end: from + value.end }]
+      : [];
+  });
+}
+
 /** The fill colour `settings` leave in force, in 0 to 255, by the operator that set it: black where none did. */
 function fillOf(content: Uint8Array, settings: readonly Setting[]): Rgb {
   const fill = settings.findLast((setting) => setting.slot === 'fill');

@@ -5,11 +5,14 @@ import { cutLineArt, redactPage } from './mupdfRaw.js';
 import type { CaptureResult } from './commandLog.js';
 import type { Apply, MupdfSession } from './engineSeam.js';
 import { pruneEmptyFields } from './formFields.js';
-import { withDocument, withDocumentRemoving } from './mupdfWriter.js';
+import { bufferBytes, withDocument, withDocumentRemoving } from './mupdfWriter.js';
 import { annotationAt, redraw } from './pageAnnotations.js';
 import { type PageScope, pagesOf } from './pageScope.js';
 import { keepUnredactedBookmarks } from './redactionOutline.js';
+import { pageContentStreams } from './pageContent.js';
 import { glyphLinesOf, heldToTheirLines } from './redactionQuads.js';
+import { type StatementsBefore, statementsHeldTo, statementsOf } from './statedText.js';
+import { joinedContent } from './textOperators.js';
 
 /**
  * Burning redact marks into the document — the other half of D3 row 131's mark.
@@ -191,6 +194,24 @@ interface ContentReads {
   readonly resources: readonly mupdf.PDFObject[];
   /** By object number. */
   readonly forms: ReadonlyMap<number, mupdf.PDFObject>;
+}
+
+/** The content a page draws: its own streams joined as a reader joins them, and each form's. */
+function drawnContents(page: mupdf.PDFObject, reads: ContentReads): readonly Uint8Array[] {
+  return [joinedContent(pageContentStreams(page)), ...[...reads.forms.values()].map((form) => bufferBytes(form.readStream()))];
+}
+
+/**
+ * Holds what the burned page's content SAYS inline to what it still shows (`statedText.ts`), in the page's own streams
+ * and in each form it now draws. The filter wrote both, so nothing here is another page's.
+ */
+function holdStatements(document: mupdf.PDFDocument, page: mupdf.PDFObject, before: StatementsBefore): void {
+  const own = statementsHeldTo(joinedContent(pageContentStreams(page)), before);
+  if (own !== undefined) page.put('Contents', document.addStream(own, document.newDictionary()));
+  for (const form of contentReads(page).forms.values()) {
+    const held = statementsHeldTo(bufferBytes(form.readStream()), before);
+    if (held !== undefined) form.writeStream(held);
+  }
 }
 
 /** A page the burn-in rewrote, with what its content read before MuPDF's filter ran and what it reads after. */
@@ -492,8 +513,8 @@ function rectOfQuad(quad: mupdf.Quad): mupdf.Rect {
  * dictionary. The metadata cannot be matched to a region, so a burn-in removes it
  * whole — see the ADR for what that costs and the question left for the owner.
  * [ADR-0163](../../../docs/DECISIONS/0163-a-burn-in-also-takes-the-outline-the-tags-text-and-private-data.md)
- * measured four more, which {@link removeOtherCopies} takes, and one that only MuPDF can reach: an inline
- * `/ActualText` in the content stream.
+ * measured four more, which {@link removeOtherCopies} takes, and one in the content stream itself, an inline
+ * `/ActualText`, which {@link holdStatements} cuts to what is still shown.
  */
 export const applyApplyRedactions: Apply<'mupdf', 'applyRedactions'> = (session, command) =>
   withDocumentRemoving(session, (document) => {
@@ -550,6 +571,7 @@ function burnIn(
     removeCoveredObjects(document, page, deleted, only);
     const pageObject = page.getObject();
     const before = contentReads(pageObject);
+    const stated = statementsOf(drawnContents(pageObject, before));
     // AFTER `before`, which names the forms the page drew as it was: the cut draws its own instance of each, and the
     // originals are what `removeOtherCopies` must find no longer drawn. Its instances are unreferenced after the
     // burn-in's own, and this save collects them.
@@ -561,6 +583,7 @@ function burnIn(
       REDACTED_JPEG_QUALITY,
       only,
     );
+    holdStatements(document, pageObject, stated);
     pageObject.delete('Thumb');
     pageObject.delete('Metadata');
     burnedPages.push({ page: pageObject, before, after: contentReads(pageObject) });

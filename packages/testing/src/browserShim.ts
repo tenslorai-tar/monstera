@@ -642,6 +642,8 @@ export interface BrowserShimOptions {
    * give.
    */
   readonly pageImages?: readonly number[];
+  /** Which pages carry Monstera's own recognised text, by page: `document.pageTextLayer`'s `ownLayer`. */
+  readonly ownLayers?: Readonly<Record<number, 'none' | 'current' | 'earlier'>>;
 
   /**
    * The links each page carries, indexed by page.
@@ -2493,6 +2495,8 @@ export function createBrowserShim(options: BrowserShimOptions = {}): BrowserShim
               : (pageImages[page] ?? 0) > 0
                 ? ('image-only' as const)
                 : ('empty' as const),
+          // NO RECOGNITION RUNS HERE, so no page carries its layer unless a test says one does.
+          ownLayer: options.ownLayers?.[page] ?? ('none' as const),
         }),
       );
     },

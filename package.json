@@ -187,6 +187,7 @@
     "proof:ocrrecognise": "node scripts/proofs/ocrRecognise.proof.mjs",
     "proof:scantable": "node scripts/proofs/scanTable.proof.mjs",
     "proof:scanbullets": "node scripts/proofs/scanBullets.proof.mjs",
+    "proof:rtlrecognition": "node scripts/proofs/rtlRecognition.proof.mjs",
     "provision:tessdata": "node scripts/provision/tessdata.mjs",
     "proof:editcost": "node scripts/research/editCost.mjs",
     "proof:definedtokens": "node scripts/proofs/definedTokens.proof.mjs",

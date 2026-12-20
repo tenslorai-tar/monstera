@@ -998,17 +998,16 @@ describe('the redaction leak corpus: named destinations (ADR-0163, the owner’s
   }
 });
 
-describe('the redaction leak corpus: what REMAINS, and is MuPDF’s (ADR-0163)', () => {
-  // PINNED, NOT SKIPPED. MuPDF 1.28.0 keeps an inline property list as it arrived, and this build's only parser of
-  // content streams is MuPDF's, so nothing here reaches it. The day this turns red, MuPDF or a shim export has closed
-  // it, and ADR-0163's last section and this case are owed a correction.
-  it('an inline /ActualText in the content stream survives a burn-in over the text it replaces', async () => {
+describe('the redaction leak corpus: what the content SAYS beside what it shows (ADR-0163’s correction of 2026-12-20)', () => {
+  // THIS PINNED THE LEAK until 2026-12-20, as MuPDF's and out of reach: it keeps an inline property list as it arrived.
+  // `statedText.ts` reads the content itself; `statedText.test.ts` holds a line redacted in part, and a form's.
+  it('an inline /ActualText in the content stream goes with the text it replaces', async () => {
     const inline = await fixture(async (document) => {
       const font = await document.embedFont(StandardFonts.Helvetica);
       markedText(onPage(document), font, 'xxxx', 'Span', document.context.obj({ ActualText: PDFString.of(SECRET) }));
     });
-    const sites = await secretSites(await burnIn(inline, SECRET_BOX));
-    expect(sites.length).toBe(1);
-    expect(sites[0]).toMatch(/^stream /u);
+    // CONTROL: before the burn-in the secret is in the content, so nothing left is the burn-in's doing.
+    expect((await secretSites(inline)).some((site) => site.startsWith('stream '))).toBe(true);
+    expect(await secretSites(await burnIn(inline, SECRET_BOX))).toStrictEqual([]);
   });
 });

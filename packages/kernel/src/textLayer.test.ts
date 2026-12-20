@@ -119,6 +119,7 @@ describe('textLayerOf', () => {
       lines: [],
       truncated: false,
       kind: 'empty',
+      ownLayer: 'none',
     });
   });
 

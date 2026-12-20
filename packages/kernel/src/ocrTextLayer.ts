@@ -29,12 +29,16 @@ import {
 import type { CommandOfKind } from '@monstera/contract';
 import { LIST_ENTRY, snapRotation } from '@monstera/shared';
 
+import { hasRightToLeftLetter } from './bidiOrder.js';
 import type { CaptureResult } from './commandLog.js';
-import { GLYPHLESS_FONT_NAME } from './glyphlessFontName.js';
+import { GLYPHLESS_FONT_NAME, GLYPHLESS_TYPED_FONT_NAME, isOwnLayerFont } from './glyphlessFontName.js';
 import type { Apply, Invert } from './engineSeam.js';
 import type { RecognisedLine } from './ocrRecognise.js';
+import { type PlacedLine, TypedLineFont, placedCharacters, typedLineOperators } from './ocrTypedLine.js';
 import { appendRevision, openForWriting } from './pdfLibSession.js';
 import { LATIN_ASCENT_EM, LATIN_DESCENT_EM, fallsBelow, typeSizeOfWords } from './recognisedSize.js';
+import { statementsHeldTo, statementsOf } from './statedText.js';
+import { showOperators } from './textOperators.js';
 
 /**
  * The invisible text layer a recognition writes — and the font that carries it.
@@ -71,10 +75,14 @@ import { LATIN_ASCENT_EM, LATIN_DESCENT_EM, fallsBelow, typeSizeOfWords } from '
  *
  * Eight samples, written by this module and read through MuPDF 1.28.0:
  * five **verbatim**, including the three scripts a standard font turns into
- * question marks; the two right-to-left samples come back with every codepoint
- * intact in **visual order**, which is MuPDF's bidi reordering of an RTL run and
- * not a loss; and `U+FB01` comes back decomposed to `f` `i`, which is MuPDF
+ * question marks; and `U+FB01` comes back decomposed to `f` `i`, which is MuPDF
  * normalising a ligature rather than substituting it.
+ *
+ * **THE OTHER TWO, HEBREW AND ARABIC, CAME BACK REVERSED, and this header called it *not a loss* until 2026-12-20.** It
+ * was the loss of every such word: each was written in the order typed, left to right across its box, where a page's
+ * content is read in the order it is DRAWN and every reader turns a right-to-left run round. The word a person searched
+ * for was not found, and its mirror image was. A line with one of their letters in it is now written by
+ * `ocrTypedLine.ts`, in a font of its own, and every other line is the bytes it was.
  *
  * **The geometry round-trips exactly.** A word placed in the box
  * `[100, 500, 220, 522]` reads back at `{x: 100, y: 270, w: 120, h: 22}` — the
@@ -327,6 +335,8 @@ interface PlacedRun {
    * boundary the recogniser's, not the reader's guess.
    */
   readonly spaceAfter?: boolean;
+  /** A line with right-to-left letters in it, written whole by `ocrTypedLine.ts` in this run's place. */
+  readonly typed?: RecognisedLine;
   /** The line the word came from, so the space is written only between two words that are WRITTEN on one line. */
   readonly line?: RecognisedLine;
 }
@@ -343,6 +353,11 @@ interface PlacedRun {
 function runsOf(lines: readonly RecognisedLine[]): readonly PlacedRun[] {
   const runs: PlacedRun[] = [];
   for (const line of lines) {
+    if (hasRightToLeftLetter(line.text) || line.words.some((word) => hasRightToLeftLetter(word.text))) {
+      const words = line.words.filter((word) => drawable(word.text, word.box));
+      if (words.length > 0 || line.words.length === 0) runs.push({ text: line.text, box: line.box, typed: { ...line, words } });
+      continue;
+    }
     if (line.words.length === 0) {
       runs.push({ text: line.text, box: line.box });
       continue;
@@ -401,11 +416,12 @@ function quarterTurn(page: PDFPage): keyof typeof ROTATED_RUN {
   return turn === 90 || turn === 180 || turn === 270 ? turn : 0;
 }
 
+/** Whether a run has a box with area and a character that advances. */
+const drawable = (text: string, box: PlacedRun['box']): boolean => advancingCodes(text) > 0 && box[2] > box[0] && box[3] > box[1];
+
 /** The runs of a recognition that have a box with area and a character that advances: the ones that are drawn. */
 function writableRuns(lines: readonly RecognisedLine[]): ReturnType<typeof runsOf> {
-  const written = runsOf(lines).filter(
-    (run) => advancingCodes(run.text) > 0 && run.box[2] > run.box[0] && run.box[3] > run.box[1],
-  );
+  const written = runsOf(lines).filter((run) => drawable(run.text, run.box));
   // A SPACE AFTER A WORD ONLY WHERE THE NEXT WRITTEN RUN IS OF THE SAME LINE: a word whose neighbour was skipped for having
   // no area is the line's last, and a trailing space would be a character the recogniser never read.
   return written.map((run, at) => (run.line !== undefined && written[at + 1]?.line === run.line ? { ...run, spaceAfter: true } : run));
@@ -436,21 +452,36 @@ function fontKeysOf(text: string): string[] {
  * ## What counts as Monstera's own
  *
  * A content stream that opens `q BT 3 Tr` AND whose every font is a resource whose `/BaseFont` is
- * {@link GLYPHLESS_FONT_NAME}. Both, because either alone is another tool's: `3 Tr` is how any OCR engine hides text,
+ * Monstera's recognition font ({@link isOwnLayerFont}). Both, because either alone is another tool's: `3 Tr` is how any OCR engine hides text,
  * and a stream selecting no font of ours is the document's. Text a scanner, an earlier OCR product or the author put
  * on the page therefore stays, which is "preserve, never drop" read against a re-reading.
  *
  * The streams are unlinked from `/Contents`, and a font key only those streams used is dropped from `/Resources` so a
  * page read ten times does not carry ten fonts. The stream objects themselves stay in the file's earlier revisions, as
  * every incremental save leaves them.
+ *
+ * ## And inside a stream that holds more (ADR-0301 Decision 5)
+ *
+ * A redaction rewrites a page's content as ONE stream, the scan's picture and the layer's words together, so no stream of
+ * it is the layer alone and a second reading left the first one's words beside its own. There the words are taken by what
+ * they are: an operator showing text in a font of ours with neither fill nor stroke. The operator alone is cut, what a
+ * line stated goes with its words, and every other byte of the stream stays.
  */
 export function removeOcrLayers(page: PDFPage): number {
+  const own = page.node.Contents();
+  // A PAGE OF ONE STREAM, as a redaction leaves it, is an array of one for what follows.
+  if (own instanceof PDFStream) {
+    const reference = page.node.get(PDFName.of('Contents'));
+    if (reference === undefined) return 0;
+    const only = PDFArray.withContext(page.doc.context);
+    only.push(reference);
+    page.node.set(PDFName.of('Contents'), only);
+  }
   const contents = page.node.Contents();
   if (!(contents instanceof PDFArray)) return 0;
   const fonts = page.node.Resources()?.lookupMaybe(PDFName.of('Font'), PDFDict);
   const isOurs = (key: string): boolean =>
-    fonts?.lookupMaybe(PDFName.of(key), PDFDict)?.lookupMaybe(PDFName.of('BaseFont'), PDFName)?.decodeText() ===
-    GLYPHLESS_FONT_NAME;
+    isOwnLayerFont(fonts?.lookupMaybe(PDFName.of(key), PDFDict)?.lookupMaybe(PDFName.of('BaseFont'), PDFName)?.decodeText() ?? '');
 
   const kept: string[] = [];
   const usedByRemoved = new Set<string>();
@@ -463,7 +494,14 @@ export function removeOcrLayers(page: PDFPage): number {
       for (const key of keys) usedByRemoved.add(key);
       removed += 1;
     } else if (text !== undefined) {
-      kept.push(text);
+      const cut = keys.some(isOurs) ? withoutOwnWords(text, isOurs) : undefined;
+      if (cut !== undefined) {
+        contents.set(index, page.doc.context.register(page.doc.context.flateStream(cut)));
+        for (const key of keys.filter(isOurs)) usedByRemoved.add(key);
+        removed += 1;
+      }
+      // THE KEYS STILL SHOWN IN, so a font only the cut words were set in goes with them.
+      kept.push(cut === undefined ? text : shownFonts(cut).map((key) => `/${key} 1 Tf`).join(' '));
     }
   }
   if (removed === 0) return 0;
@@ -471,6 +509,50 @@ export function removeOcrLayers(page: PDFPage): number {
     if (!kept.some((text) => fontKeysOf(text).includes(key))) fonts?.delete(PDFName.of(key));
   }
   return removed;
+}
+
+/** A content stream's bytes as {@link streamText} holds them, and back. */
+const latin1 = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text, 'latin1'));
+
+/** The font key and the rendering mode a text-showing operator is shown with, by the settings in effect at it. */
+function shownWith(content: string, settings: readonly { readonly start: number; readonly end: number }[]): { readonly font: string | undefined; readonly mode: string } {
+  let font: string | undefined;
+  let mode = '0';
+  for (const { start, end } of settings) {
+    const said = content.slice(start, end);
+    font = /\/(\S+)\s+[-+.\d]+\s+Tf$/u.exec(said)?.[1] ?? font;
+    mode = /(\d)\s+Tr$/u.exec(said)?.[1] ?? mode;
+  }
+  return { font, mode };
+}
+
+/** The font keys `content` still shows text in. */
+const shownFonts = (content: string): string[] =>
+  showOperators(latin1(content)).flatMap(({ codes, settings }) => (codes.length === 0 ? [] : [shownWith(content, settings).font ?? '']));
+
+/**
+ * `content` without the words shown invisibly in a font of ours, and without what they were stated to be; `undefined`
+ * where it holds none, or where it cannot be read, which is left as it is.
+ */
+function withoutOwnWords(content: string, isOurs: (key: string) => boolean): string | undefined {
+  const bytes = latin1(content);
+  let operators;
+  try {
+    operators = showOperators(bytes);
+  } catch {
+    return undefined;
+  }
+  let out = '';
+  let at = 0;
+  for (const { start, end, settings } of operators) {
+    const { font, mode } = shownWith(content, settings);
+    if (font === undefined || mode !== '3' || !isOurs(font)) continue;
+    out += content.slice(at, start);
+    at = end;
+  }
+  if (at === 0) return undefined;
+  const cut = out + content.slice(at);
+  return Buffer.from(statementsHeldTo(latin1(cut), statementsOf([bytes])) ?? latin1(cut)).toString('latin1');
 }
 
 /**
@@ -519,7 +601,11 @@ export function writeRecognisedText(
   // normalises the page's existing content streams into an array wrapped in
   // `q`/`Q` on the way, which is what keeps an unbalanced prior stream from
   // transforming what this appends.
-  const name = page.node.newFontDictionary(GLYPHLESS_FONT_NAME, font);
+  const name = runs.some((run) => run.typed === undefined) ? page.node.newFontDictionary(GLYPHLESS_FONT_NAME, font) : undefined;
+  // THE FONT OF ITS RIGHT-TO-LEFT LINES, only where there is one: a page with none is the bytes it always was.
+  const typedLines = new Map(runs.flatMap((run) => (run.typed === undefined ? [] : [[run, typedLine(page, run.typed)] as const])));
+  const typedFont = typedLines.size === 0 ? undefined : new TypedLineFont(page.doc, [...typedLines.values()].map(({ line }) => line));
+  const typedName = typedFont === undefined ? undefined : page.node.newFontDictionary(GLYPHLESS_TYPED_FONT_NAME, typedFont.ref);
 
   const operators = [
     pushGraphicsState(),
@@ -539,6 +625,12 @@ export function writeRecognisedText(
     const across = turn.turned ? run.box[3] - run.box[1] : run.box[2] - run.box[0];
     const lineSize = run.line === undefined ? null : (lineSizes.get(run.line) ?? null);
     const size = lineSize ?? heightOf(run.box);
+    const typed = typedLines.get(run);
+    if (typed !== undefined && typedFont !== undefined && typedName !== undefined) {
+      operators.push(...typedLineOperators(page.doc.context, typedName, typedFont, typed.line, typed.matrixAt));
+      continue;
+    }
+    if (name === undefined) continue;
     // HOW FAR ITS BASELINE STANDS ABOVE ITS BOX'S FOOT, up the page's display upright (the matrix's second column): a
     // descent where the word has a descender at its line's size, and the font's own descent for a box kept as the size,
     // so that box spans exactly the font's descent to its ascent.
@@ -595,6 +687,33 @@ export function writeRecognisedText(
   operators.push(endText(), popGraphicsState());
   page.pushOperators(...operators);
   return runs.length;
+}
+
+/**
+ * One right-to-left line on this page's turn: its characters where they are drawn, its size, and the matrix of a glyph
+ * some way along it. Its size is its type size by the one reading of it, or its tallest word's height where no word can be
+ * measured, which is every line of Hebrew or Arabic alone: ONE size, because the line is one piece.
+ */
+function typedLine(
+  page: PDFPage,
+  line: RecognisedLine,
+): { readonly line: PlacedLine; readonly matrixAt: (distance: number) => readonly [number, number, number, number, number, number] } {
+  const turn = ROTATED_RUN[quarterTurn(page)];
+  const heightOf = (box: PlacedRun['box']): number => (turn.turned ? box[2] - box[0] : box[3] - box[1]);
+  const across = (box: PlacedRun['box']): number => (turn.turned ? box[3] - box[1] : box[2] - box[0]);
+  const boxes = line.words.length === 0 ? [line.box] : line.words.map((word) => word.box);
+  const size = typeSizeOfWords(line.words.map((word) => ({ text: word.text, height: heightOf(word.box) }))) ?? Math.max(...boxes.map(heightOf));
+  const [a, b, c, d] = turn.matrix;
+  const [originX, originY] = turn.corner;
+  // ALONG AND UP, from the page's corner the line runs from: a box's start and end along the line, and its foot.
+  const start = (box: PlacedRun['box']): number => a * box[originX] + b * box[originY];
+  const foot = Math.min(...boxes.map((box) => c * box[originX] + d * box[originY]));
+  const baseline = foot + GLYPHLESS_DESCENT * size;
+  return {
+    line: { placed: placedCharacters(line, (box) => [start(box), start(box) + across(box)], size), size },
+    // BACK FROM ALONG AND UP: the matrix is a quarter turn, so its inverse is its transpose.
+    matrixAt: (distance) => [a, b, c, d, a * distance + c * baseline, b * distance + d * baseline],
+  };
 }
 
 /**

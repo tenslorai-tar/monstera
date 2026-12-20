@@ -22,7 +22,7 @@ export function withoutSubsetTag(name: string): string {
 }
 
 /** A recognition layer's font, by the names the recognisers give it: Monstera's own, and the one other tools share. */
-const RECOGNITION_FONT = /^(?:monstera)?glyph-?less(?:font)?$/iu;
+const RECOGNITION_FONT = /^(?:monstera)?glyph-?less(?:font|typed)?$/iu;
 
 /**
  * Whether a font name is one a recogniser gave the font of its invisible text, which holds no letters: no font a person

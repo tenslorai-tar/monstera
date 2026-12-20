@@ -131,6 +131,7 @@ function answeringClient(model?: Readonly<Record<string, unknown>>): ContractCli
       lines: [],
       truncated: false,
       kind: 'empty' as const,
+      ownLayer: 'none' as const,
     },
     // The shell announces its close subscription on every mount (`windowClose.ts`).
     'window.closeListening': { acknowledged: true },

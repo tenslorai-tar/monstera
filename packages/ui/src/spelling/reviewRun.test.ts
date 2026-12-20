@@ -137,6 +137,7 @@ function harness(script: Script): {
             lines: lines.map((text, line) => ({ text, box: boxOf(line) })),
             truncated: false,
             kind: lines.length > 0 ? 'text' : 'empty',
+            ownLayer: 'none' as const,
           }),
         );
       }

@@ -108,13 +108,15 @@ async function recognisedScan(): Promise<{ readonly bytes: Uint8Array; readonly 
 
 /**
  * PDFium's reading of the layer, as the writer is handed it: each recognised word one run, boxed where it was recognised,
- * holding the word's own show and the space the layer writes after it (every word but a line's last).
+ * holding the word's own show and the space the layer writes after it (every word but a line's last). A word of ONE
+ * character is shown in one piece with its space, wherever it stands (item 4 of 2026-12-19), so it has no second show.
  */
 function runsOf(content: Uint8Array, recognised: RecognisedPage): { readonly runs: PageRuns; readonly lines: number[][] } {
   const shown = showOperators(content).filter((op) => op.object !== null);
-  const spaces = recognised.lines.reduce((sum, line) => sum + line.words.length - 1, 0);
+  const spaced = (word: { readonly text: string }, at: number, line: readonly unknown[]): boolean => at < line.length - 1 && word.text.length > 1;
+  const spaces = recognised.lines.reduce((sum, line) => sum + line.words.filter(spaced).length, 0);
   const words = recognised.lines.reduce((sum, line) => sum + line.words.length, 0);
-  // EVERY OPERATOR ACCOUNTED FOR: a word each, and a space after all but each line's last.
+  // EVERY OPERATOR ACCOUNTED FOR: a word each, and a space after all but each line's last and those of one character.
   expect(shown).toHaveLength(words + spaces);
   let next = 0;
   const runs: PageRun[] = [];
@@ -122,7 +124,7 @@ function runsOf(content: Uint8Array, recognised: RecognisedPage): { readonly run
     line.words.map((word, at) => {
       const own = shown[next++]?.object ?? -1;
       const last = at === line.words.length - 1;
-      const members = last ? [own] : [own, shown[next++]?.object ?? -1];
+      const members = spaced(word, at, line.words) ? [own, shown[next++]?.object ?? -1] : [own];
       const [left, bottom, right, top] = word.box;
       // FIXED-PITCH, as PDFium's `isMono` reads the layer's font: its `/Flags 5` carries the fixed-pitch bit.
       runs.push({ index: own, members, text: last ? word.text : `${word.text} `, left, right, bottom, top, fixedPitch: true });

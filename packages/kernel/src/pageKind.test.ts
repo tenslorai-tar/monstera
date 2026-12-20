@@ -1,7 +1,8 @@
 import { viewportPoint } from '@monstera/shared';
 import { describe, expect, it } from 'vitest';
 
-import { SCAN_TEXT_SHARE, pageKindOf } from './pageKind.js';
+import { GLYPHLESS_FONT_NAME, GLYPHLESS_TYPED_FONT_NAME } from './glyphlessFontName.js';
+import { SCAN_TEXT_SHARE, ownLayerOf, pageKindOf } from './pageKind.js';
 import type { PageText, TextBlock, TextLine } from './textStructure.js';
 
 /**
@@ -30,6 +31,31 @@ function page(lines: readonly TextLine[], images: number, imageArea?: number): P
 
 // A LETTER PAGE'S PHOTOGRAPH, in points: 612 by 792.
 const PHOTO = 612 * 792;
+
+const inFont = (name: string, text = 'A whole recognised line of a page'): TextLine => ({ ...line(text, 480, 14), font: { ...FONT, name } });
+const forty = (name: string): readonly TextLine[] => Array.from({ length: 40 }, () => inFont(name));
+
+describe('Monstera’s own recognised text (ADR-0301 Decision 3)', () => {
+  it('a FULL page of it is still a picture, so it can be read again, and the page says the layer is there', () => {
+    for (const name of [GLYPHLESS_FONT_NAME, GLYPHLESS_TYPED_FONT_NAME]) {
+      const recognised = page(forty(name), 1, PHOTO);
+      expect([pageKindOf(recognised), ownLayerOf(recognised)]).toStrictEqual(['image-only', 'current']);
+    }
+  });
+
+  it('CONTROL: the same page in another program’s hidden font, or in a document’s own, is text and no layer of ours', () => {
+    for (const name of ['GlyphLessFont', 'Helvetica']) {
+      const theirs = page(forty(name), 1, PHOTO);
+      expect([pageKindOf(theirs), ownLayerOf(theirs)]).toStrictEqual(['text', 'none']);
+    }
+  });
+
+  it('is an EARLIER version’s where right-to-left letters are in the font every line once had, and only there', () => {
+    expect(ownLayerOf(page([inFont(GLYPHLESS_FONT_NAME), inFont(GLYPHLESS_FONT_NAME, 'ףתכ')], 1, PHOTO))).toBe('earlier');
+    expect(ownLayerOf(page([inFont(GLYPHLESS_FONT_NAME), inFont(GLYPHLESS_TYPED_FONT_NAME, 'כתף')], 1, PHOTO))).toBe('current');
+    expect(ownLayerOf(page([inFont('GlyphLessFont', 'ףתכ')], 1, PHOTO))).toBe('none');
+  });
+});
 
 describe('pageKindOf', () => {
   it('a photograph with a FEW INVISIBLE WORDS is still image-only, so OCR is offered again (the owner’s recording of 2026-10-06)', () => {

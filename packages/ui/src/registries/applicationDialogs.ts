@@ -95,6 +95,7 @@ import { SIGN_DOCUMENT_DIALOG } from '../dialogs/signDocument.js';
 import { SIGN_PROBLEM_DIALOG } from '../dialogs/signProblem.js';
 import { SIGNATURE_DIALOG } from '../dialogs/signature.js';
 import { SIGNATURE_BREAK_DIALOG } from '../dialogs/signatureBreak.js';
+import { OCR_AGAIN_DIALOG } from '../dialogs/ocrAgain.js';
 import { SIGN_AGAIN_DIALOG } from '../dialogs/signAgain.js';
 import { SIGNED_EDIT_DIALOG } from '../dialogs/signedEdit.js';
 import { APPEND_REFUSED_DIALOG } from '../dialogs/appendRefused.js';
@@ -157,6 +158,7 @@ export const APPLICATION_DIALOGS: readonly RegisteredDialog[] = [
   STAMP_DIALOG,
   SIGNATURE_BREAK_DIALOG,
   SIGN_AGAIN_DIALOG,
+  OCR_AGAIN_DIALOG,
   SIGNED_EDIT_DIALOG,
   APPEND_REFUSED_DIALOG,
   CERTIFIED_EDIT_DIALOG,

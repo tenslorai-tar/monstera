@@ -41,7 +41,7 @@ function drawn(lines: readonly string[]): { readonly sent: unknown[]; readonly s
         );
       case 'document.pageTextLayer':
         return Promise.resolve(
-          ok({ version: asDocVersion(1), lines: lines.map((text, line) => ({ text, box: box(line) })), truncated: false, kind: 'text' }),
+          ok({ version: asDocVersion(1), lines: lines.map((text, line) => ({ text, box: box(line) })), truncated: false, kind: 'text', ownLayer: 'none' as const }),
         );
       case 'document.pageWordBoxes':
         return Promise.resolve(

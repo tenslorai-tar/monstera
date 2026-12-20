@@ -1,6 +1,6 @@
 import { MAX_TEXT_LAYER_LINE, MAX_TEXT_LAYER_LINES } from '@monstera/contract/host';
 
-import { type PageKind, pageKindOf } from './pageKind.js';
+import { type OwnLayer, type PageKind, ownLayerOf, pageKindOf } from './pageKind.js';
 import { pageLetters } from './textLetters.js';
 import type { PageText, TextLine } from './textStructure.js';
 import { linesOf } from './textStructure.js';
@@ -118,6 +118,8 @@ export interface TextLayer {
    * See {@link pageKindOf}, which is the rule and the only place it is written.
    */
   readonly kind: PageKind;
+  /** Whether the page carries Monstera's own recognised text, which `kind` does not count. See {@link ownLayerOf}. */
+  readonly ownLayer: OwnLayer;
 }
 
 /**
@@ -180,5 +182,5 @@ export function textLayerOf(
   // attribution from `kept` would answer `'empty'` for a `limit` of one on a
   // page whose first line is blank.
   // AND A PAGE THE HOST ANSWERED IN PART is not whole either, whatever the limit (`pageTextBound.ts`).
-  return { lines, truncated: clipped || all.length > limit || page.truncated === true, kind: pageKindOf(page) };
+  return { lines, truncated: clipped || all.length > limit || page.truncated === true, kind: pageKindOf(page), ownLayer: ownLayerOf(page) };
 }

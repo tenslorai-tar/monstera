@@ -331,6 +331,21 @@ export function hasRightToLeftLetter(text: string): boolean {
   return Array.from(text).some(isRightToLeftLetter);
 }
 
+/** The classes MuPDF gives no direction of their own (`guess_bidi_level`, `pdf-op-run.c` 1.28.0). */
+const DIRECTION_BEFORE: ReadonlySet<BidiCharTypeName> = new Set(['CS', 'NSM', 'BN', 'B', 'S', 'WS', 'ON']);
+
+/**
+ * The direction MuPDF reads one character in as it joins a page's glyphs into lines: its own, or `undefined` where it has
+ * none and takes that of the character before it. A European digit runs left to right and an Arabic-Indic one right to
+ * left. A MODEL of that engine's rule and not the algorithm's, as {@link readBackOf} is of PDFium's: `ocrTypedLine.ts`
+ * places a recognised line's characters by it.
+ */
+export function readerDirection(character: string): TextDirection | undefined {
+  const kind = BIDI.getBidiCharTypeName(character);
+  if (DIRECTION_BEFORE.has(kind)) return undefined;
+  return kind === 'R' || kind === 'AL' || kind === 'AN' ? 'rtl' : 'ltr';
+}
+
 /** The bit {@link strongDirections} sets for a left-to-right letter. */
 export const LEFT_TO_RIGHT = 1;
 /** The bit {@link strongDirections} sets for a right-to-left letter. */

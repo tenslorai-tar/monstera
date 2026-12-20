@@ -311,6 +311,8 @@ import {
   TEXT_JOIN_FAMILY_KEPT,
   SPLIT_SECOND_LABEL,
   TOAST_DISMISS,
+  TOAST_EARLIER_LAYER,
+  TOAST_EARLIER_LAYER_READ,
   TOAST_TAB_ORDER_GIVEN,
 } from './messages/en.js';
 import type { OverlayPage } from './annotations/annotationSpace.js';
@@ -5284,6 +5286,22 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
       if (command !== undefined) void command.run(asked);
     };
   }, [context, registry]);
+  // AN EARLIER VERSION'S HEBREW OR ARABIC, said ONCE for each document opened (ADR-0301 Decision 4), with the way to put it
+  // right: the same recognition the toolbar's button starts, on the page it was seen on. Nothing is read unasked.
+  const earlierSaid = useRef(new Set<DocId>());
+  const onEarlierLayer = useCallback(
+    (page: number) => {
+      if (shownDocId === undefined || earlierSaid.current.has(shownDocId)) return;
+      earlierSaid.current.add(shownDocId);
+      toast('problem', TOAST_EARLIER_LAYER, {
+        label: TOAST_EARLIER_LAYER_READ,
+        run: () => {
+          recognisePage.current(page);
+        },
+      });
+    },
+    [shownDocId, toast],
+  );
   useShortcuts(registry, context, openDialog !== undefined, stopTool);
   useTheme(settings);
 
@@ -5610,6 +5628,7 @@ export function App({ client: given, settings, subscribe = NO_EVENTS, dropOpener
           rulers={rulers}
           showGrid={showGrid}
           onFollowLink={onFollowLink}
+          onEarlierLayer={onEarlierLayer}
           linksOutlined={linksOutlined}
           fieldsHighlighted={fieldsHighlighted}
           onFillField={fillOrPress}
@@ -6198,6 +6217,7 @@ const DocumentLayer = memo(function DocumentLayer({
           <PageCanvas
             {...background}
             document={tab}
+            onEarlierLayer={undefined}
             onPageBox={IGNORE}
             onCurrentPage={state?.viewing ?? IGNORE}
             mode={state?.zoom ?? DEFAULT_ZOOM}
@@ -6296,6 +6316,7 @@ function PageCanvas({
   rulers,
   showGrid,
   onFollowLink,
+  onEarlierLayer,
   linksOutlined,
   fieldsHighlighted,
   onFillField,
@@ -6402,6 +6423,7 @@ function PageCanvas({
   readonly showGrid: GridLook | false;
   /** Follows a link pressed on a page (ADR-0167); `undefined` behind, where nothing is pressed. Both panes take it. */
   readonly onFollowLink: PageListProps['onFollowLink'];
+  readonly onEarlierLayer: PageListProps['onEarlierLayer'];
   /** Whether links are outlined: the Comment section is on show. */
   readonly linksOutlined: boolean;
   /** Whether a form's fields are washed and its required ones outlined (ADR-0226). Both panes take it. */
@@ -6850,6 +6872,7 @@ function PageCanvas({
       rulers={rulers}
       showGrid={showGrid}
       onFollowLink={onFollowLink}
+      onEarlierLayer={onEarlierLayer}
       linksOutlined={linksOutlined}
       fieldsHighlighted={fieldsHighlighted}
       onFillField={onFillField}
@@ -6908,6 +6931,7 @@ function PageCanvas({
       rulers={rulers}
       showGrid={showGrid}
       onFollowLink={onFollowLink}
+      onEarlierLayer={onEarlierLayer}
       linksOutlined={linksOutlined}
       fieldsHighlighted={fieldsHighlighted}
       onFillField={onFillField}

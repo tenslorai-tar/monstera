@@ -151,7 +151,7 @@ function client(options: {
         return Promise.resolve(ok({ version: asDocVersion(1), pageCount: 1, rotations: [], direction: 'L2R' as const }));
       case 'document.pageTextLayer':
         return Promise.resolve(
-          ok({ version: asDocVersion(1), lines: [], truncated: false, kind: 'empty' as const }),
+          ok({ version: asDocVersion(1), lines: [], truncated: false, kind: 'empty' as const, ownLayer: 'none' as const }),
         );
       case 'log.reveal':
         return Promise.resolve(ok({ revealed: false }));

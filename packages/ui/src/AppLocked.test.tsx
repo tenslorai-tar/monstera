@@ -64,7 +64,7 @@ function answeringClient(): ContractClient {
     'document.openSeveral': { opened: [{ name: 'secret.pdf', outcome: opened }] },
     'document.viewModel': { version: asDocVersion(1), pageCount: 1, rotations: [0], direction: 'L2R' },
     'document.readRange': { kind: 'bytes' as const, bytes: new Uint8Array(8) },
-    'document.pageTextLayer': { version: asDocVersion(1), lines: [], truncated: false, kind: 'empty' as const },
+    'document.pageTextLayer': { version: asDocVersion(1), lines: [], truncated: false, kind: 'empty' as const, ownLayer: 'none' as const },
     'document.unlock': { kind: 'unlocked', access: 2 },
     'document.annotations': { version: asDocVersion(1), annotations: [], next: null, truncated: false },
     'document.close': { closed: true },

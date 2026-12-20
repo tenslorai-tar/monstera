@@ -256,7 +256,7 @@ function clientAnswering(
   const client = clientOver((id, params) => {
     if (id === 'document.pageTextLayer') {
       textAsked.push(params);
-      return Promise.resolve(ok({ version: VERSION, lines, truncated: false, kind }));
+      return Promise.resolve(ok({ version: VERSION, lines, truncated: false, kind, ownLayer: 'none' as const }));
     }
     if (id !== 'document.viewModel') throw new Error(`unexpected channel ${id}`);
     asked.push(params);
@@ -1119,7 +1119,7 @@ describe('PageList', () => {
     const asked: unknown[] = [];
     const client = clientOver((id, params) => {
       if (id === 'document.pageTextLayer') {
-        return Promise.resolve(ok({ version: answering, lines: [], truncated: false, kind: 'text' as const }));
+        return Promise.resolve(ok({ version: answering, lines: [], truncated: false, kind: 'text' as const, ownLayer: 'none' as const }));
       }
       if (id !== 'document.viewModel') throw new Error(`unexpected channel ${id}`);
       asked.push(params);

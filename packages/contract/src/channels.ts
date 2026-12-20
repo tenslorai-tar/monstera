@@ -5393,6 +5393,12 @@ export const channels = {
        * version boundary — which is the identity join §3 bans, in miniature.
        */
       kind: z.enum(['text', 'image-only', 'empty']),
+      /**
+       * Whether the page carries the text MONSTERA's own recognition wrote, which `kind` does not count (ADR-0301): such a
+       * page is still a picture, and only a recognition a person asks for reads it again. `earlier` is one whose Hebrew or
+       * Arabic an earlier version wrote backwards, which the person is told of.
+       */
+      ownLayer: z.enum(['none', 'current', 'earlier']),
     }),
     ['document-not-open', 'document-busy', 'document-poisoned'],
   ),

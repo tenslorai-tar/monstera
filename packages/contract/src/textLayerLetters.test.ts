@@ -25,6 +25,7 @@ function page(advances: readonly number[], text = 'x'.repeat(advances.length)) {
     ],
     truncated: false,
     kind: 'text' as const,
+    ownLayer: 'none' as const,
   };
 }
 

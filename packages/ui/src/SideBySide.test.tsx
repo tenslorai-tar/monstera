@@ -88,6 +88,7 @@ function clientFor(lines: ReadonlyMap<DocId, string>): { client: ContractClient;
         lines: text === '' ? [] : [{ text, box: { x0: 10, y0: 10, x1: 10 + text.length * 5, y1: 20 } }],
         truncated: false,
         kind: 'text' as const,
+        ownLayer: 'none' as const,
       }),
     );
   });

@@ -290,6 +290,7 @@ const handlers: ContractHandlers = {
         lines: [{ text: 'a line of the page', box: { x0: 10, y0: 20, x1: 110, y1: 32 } }],
         truncated: false,
         kind: 'text' as const,
+        ownLayer: 'none' as const,
       }),
     ),
   // NON-ZERO AND ALL FIVE DIFFERENT, so a case can assert which figure crossed.

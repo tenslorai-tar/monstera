@@ -418,6 +418,7 @@ const OPEN_DOCUMENT_ANSWERS = {
     // `'empty'` and not `'image-only'`: these pages hold nothing, and seeding
     // the other would put a note on every page of every case in this file.
     kind: 'empty' as const,
+    ownLayer: 'none' as const,
   },
 };
 
@@ -1549,6 +1550,44 @@ describe('App', () => {
       expect(asked[0]?.params).toStrictEqual({ docId: DOC, pages: [0, 1] });
     });
 
+    describe('A LAYER AN EARLIER VERSION WROTE BACKWARDS (ADR-0301 Decision 4)', () => {
+      const EARLIER = {
+        ...OPEN_DOCUMENT_ANSWERS,
+        'document.pageTextLayer': {
+          version: asDocVersion(1),
+          lines: [{ text: 'ףתכ', box: { x0: 10, y0: 10, x1: 40, y1: 22 } }],
+          truncated: false,
+          kind: 'image-only' as const,
+          ownLayer: 'earlier' as const,
+        },
+        'app.ocrLanguages': { languages: ['eng', 'heb'] },
+      };
+      const said = (): HTMLElement[] => screen.queryAllByText(/was recognised by an earlier version of Monstera/u);
+
+      it('is said ONCE for the document, with the way to read it again; nothing is written for it', async () => {
+        const { client, sent } = answeringClient(EARLIER);
+        render(<App client={client} settings={freshSettings()} />);
+        await withDocumentOpen();
+        await vi.waitFor(() => {
+          expect(said()).toHaveLength(1);
+        });
+        // A PAGE WITH WORDS TO SELECT, so it does not also say there are none.
+        expect(screen.queryByText(/so there is no text to select or search/u)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Recognise again…' }));
+        expect(await screen.findByRole('dialog', { name: 'Recognise text' })).toBeDefined();
+        expect(said()).toHaveLength(0);
+        expect(sent.some((call) => call.id === 'document.execute')).toBe(false);
+      });
+
+      it('CONTROL: a layer that reads as typed says nothing', async () => {
+        const { client } = answeringClient({ ...EARLIER, 'document.pageTextLayer': { ...EARLIER['document.pageTextLayer'], ownLayer: 'current' as const } });
+        render(<App client={client} settings={freshSettings()} />);
+        await withDocumentOpen();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(said()).toHaveLength(0);
+      });
+    });
+
     describe('RECOGNISE SCANNED PAGES WHEN EXPORTING, through the composition that wires it (ADR-0118)', () => {
       /** Export text through its pages dialog (ADR-0161), as it opens: every page. */
       async function exportTextOfEveryPage(): Promise<void> {
@@ -1560,7 +1599,7 @@ describe('App', () => {
       /** Two picture pages, the models `eng` and `deu`, and an export that lands. */
       const SCANNED = {
         ...OPEN_DOCUMENT_ANSWERS,
-        'document.pageTextLayer': { version: asDocVersion(1), lines: [], truncated: false, kind: 'image-only' as const },
+        'document.pageTextLayer': { version: asDocVersion(1), lines: [], truncated: false, kind: 'image-only' as const, ownLayer: 'none' as const },
         'app.ocrLanguages': { languages: ['eng', 'deu'] },
         'document.execute': { version: asDocVersion(2), byteLength: 2048, historyDropped: 0, boxed: [], more: 0, unsealedCopies: [], unsealedUndoCopies: 0 },
         'document.exportText': { kind: 'copied' as const, bytes: 10, written: asFileHandle('Handle-text-export') },
@@ -2032,6 +2071,7 @@ describe('App', () => {
             ],
             truncated: false,
             kind: 'text' as const,
+            ownLayer: 'none' as const,
           },
           'document.searchPage': {
             version: asDocVersion(1),

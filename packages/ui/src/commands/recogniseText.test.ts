@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { ENHANCE_OUTCOME_DIALOG_ID } from '../dialogs/enhanceOutcome.js';
 import { HELP_DIALOG_ID } from '../dialogs/help.js';
 import { OCR_DIALOG_ID } from '../dialogs/ocr.js';
+import { OCR_AGAIN_DIALOG_ID } from '../dialogs/ocrAgain.js';
 import { OCR_OUTCOME_DIALOG_ID } from '../dialogs/ocrOutcome.js';
 import { SCAN_OUTCOME_DIALOG_ID } from '../dialogs/scanOutcome.js';
 import { TOAST_SEARCHABLE_SAVED, TOAST_SHOW_IN_FOLDER } from '../messages/en.js';
@@ -99,8 +100,14 @@ function contextWith(pageCount: number, page = 0): CommandContext {
  */
 type ScriptedKind = 'text' | 'image-only' | 'empty';
 
+/**
+ * A scan MONSTERA has recognised already (ADR-0301): the channel says a picture, with its own layer beside it. `earlier` is
+ * one an earlier version wrote.
+ */
+type Recognised = 'recognised' | 'earlier';
+
 function clientOver(
-  kinds: readonly (ScriptedKind | 'refused')[],
+  kinds: readonly (ScriptedKind | Recognised | 'refused')[],
   options: {
     readonly languages?: readonly string[];
     readonly refuseExecute?: boolean;
@@ -146,7 +153,13 @@ function clientOver(
         return Promise.resolve(err({ code: 'document-busy' }));
       }
       return Promise.resolve(
-        ok({ version: asDocVersion(1), lines: [], truncated: false, kind }),
+        ok({
+          version: asDocVersion(1),
+          lines: [],
+          truncated: false,
+          kind: kind === 'recognised' || kind === 'earlier' ? ('image-only' as const) : kind,
+          ownLayer: kind === 'recognised' ? ('current' as const) : kind === 'earlier' ? ('earlier' as const) : ('none' as const),
+        }),
       );
     }
     if (id === 'document.execute') {
@@ -170,7 +183,7 @@ function clientOver(
 }
 
 /** Records what the command opened, and answers the setup dialog from a script. */
-function recordingAsk(answer: unknown): {
+function recordingAsk(answer: unknown, again?: unknown): {
   ask: (id: string, props: unknown) => Promise<unknown>;
   opened: { id: string; props: unknown }[];
 } {
@@ -178,7 +191,7 @@ function recordingAsk(answer: unknown): {
   return {
     ask: (id, props) => {
       opened.push({ id, props });
-      return Promise.resolve(id === OCR_DIALOG_ID ? answer : undefined);
+      return Promise.resolve(id === OCR_DIALOG_ID ? answer : id === OCR_AGAIN_DIALOG_ID ? again : undefined);
     },
     opened,
   };
@@ -207,6 +220,78 @@ function recordingTrack(): { track: TrackTask; steps: number[]; totals: number[]
     ended: () => ended,
   };
 }
+
+describe('a page Monstera has recognised already (ADR-0301 Decision 4)', () => {
+  const recognise = async (
+    kinds: Parameters<typeof clientOver>[0],
+    pages: 'all' | readonly number[],
+    again?: unknown,
+  ): Promise<{ readonly written: number[]; readonly opened: { id: string; props: unknown }[]; readonly read: number[] }> => {
+    const { client, dispatched, read } = clientOver(kinds);
+    const { ask, opened } = recordingAsk({ pages, languages: ['heb'] }, again);
+    await recogniseTextCommand({
+      client,
+      onApplied: () => undefined,
+      stamp: STAMP,
+      signatures,
+      ask,
+      track: UNTRACKED,
+      servicesReady: () => false,
+      ocrLanguages: () => STORED,
+    }).run(contextWith(kinds.length));
+    return { written: dispatched.flatMap((command) => (command.kind === 'ocrPage' ? [command.page] : [])), opened, read };
+  };
+
+  it('a page the person CHOSE is read again, without another question', async () => {
+    const { written, opened } = await recognise(['recognised', 'earlier', 'text'], [0, 1, 2]);
+    expect(written).toStrictEqual([0, 1]);
+    expect(opened.map(({ id }) => id)).toStrictEqual([OCR_DIALOG_ID, OCR_OUTCOME_DIALOG_ID]);
+    expect(opened.at(-1)?.props).toStrictEqual({ recognised: 2, skipped: 1, stopped: false });
+  });
+
+  it('ALL PAGES says how many are read already and reads them again, or only the new ones, as answered; none is asked twice', async () => {
+    const kinds = ['recognised', 'image-only', 'text', 'earlier', 'empty'] as const;
+    const asked = { id: OCR_AGAIN_DIALOG_ID, props: { recognised: 2, fresh: 1, earlier: true } };
+
+    const again = await recognise(kinds, 'all', 'again');
+    expect(again.opened[1]).toStrictEqual(asked);
+    expect(again.written).toStrictEqual([0, 1, 3]);
+    expect(again.read).toStrictEqual([0, 1, 2, 3, 4]);
+
+    const fresh = await recognise(kinds, 'all', 'new');
+    expect(fresh.opened[1]).toStrictEqual(asked);
+    expect(fresh.written).toStrictEqual([1]);
+    expect(fresh.opened.at(-1)?.props).toStrictEqual({ recognised: 1, skipped: 3, stopped: false });
+  });
+
+  it('CONTROL: that question dismissed reads nothing, and a document with none recognised is not asked it', async () => {
+    const dismissed = await recognise(['recognised', 'image-only'], 'all', undefined);
+    expect([dismissed.written, dismissed.opened.length]).toStrictEqual([[], 2]);
+    const none = await recognise(['image-only', 'text'], 'all');
+    expect(none.opened.map(({ id }) => id)).toStrictEqual([OCR_DIALOG_ID, OCR_OUTCOME_DIALOG_ID]);
+    expect(none.written).toStrictEqual([0]);
+  });
+
+  it('NO EXPORT reads one again: the searchable copy passes over every recognised page, an earlier version’s too', async () => {
+    const { client, dispatched, copies } = clientOver(['recognised', 'earlier', 'image-only']);
+    const { ask, opened } = recordingAsk({ pages: 'all', languages: ['heb'] });
+    await exportSearchableCommand({
+      client,
+      onApplied: () => undefined,
+      stamp: STAMP,
+      signatures,
+      ask,
+      toast: () => undefined,
+      settleMarks: NOTHING_MARKED,
+      track: UNTRACKED,
+      servicesReady: () => false,
+      ocrLanguages: () => STORED,
+    }).run(contextWith(3));
+    expect(dispatched.map((command) => (command.kind === 'ocrPage' ? command.page : command.kind))).toStrictEqual([2]);
+    expect(opened.some(({ id }) => id === OCR_AGAIN_DIALOG_ID)).toBe(false);
+    expect(copies()).toBe(1);
+  });
+});
 
 describe('the recognise-text command', () => {
   it('dispatches ocrPage for the scanned pages only, in the languages chosen — two of them here, read together', async () => {
@@ -389,27 +474,34 @@ describe('the recognise-text command', () => {
     // THE TOTAL IS THE SCOPE and the steps count every page looked at, recognised
     // or not: a bar that advanced only on a recognition would stall on a document
     // whose middle pages already carry text, which is the common one.
-    expect(totals).toStrictEqual([3]);
-    expect(steps).toStrictEqual([1, 2, 3]);
-    // ENDED EXACTLY ONCE, in a `finally`: a task that is never ended leaves a
+    // TWICE, because every page is looked at before any is read: *All pages* asks first about those Monstera has recognised
+    // already (ADR-0301), and how many there are is known only once all have been looked at.
+    expect(totals).toStrictEqual([3, 3]);
+    expect(steps).toStrictEqual([1, 2, 3, 1, 2, 3]);
+    // EACH ENDED ONCE, in a `finally`: a task that is never ended leaves a
     // progress bar on screen for the rest of the document's life.
-    expect(ended()).toBe(1);
+    expect(ended()).toBe(2);
   });
 
   it('stops when the reader cancels, and says the finished pages keep their text', async () => {
     const { client, dispatched } = clientOver(['image-only', 'image-only', 'image-only']);
     const { ask, opened } = recordingAsk({ pages: 'all', languages: ['eng'] });
     const controller = new AbortController();
-    // ABORTED AFTER THE FIRST STEP, which is the only interleaving that separates
+    // ABORTED AFTER THE FIRST STEP of the recognition, which is the only interleaving that separates
     // *stops* from *never started*: a command checking the signal once, before the
-    // loop, passes a case that aborts up front.
-    const track: TrackTask = (_label, _total) => ({
-      signal: controller.signal,
-      step: () => {
-        controller.abort();
-      },
-      end: () => undefined,
-    });
+    // loop, passes a case that aborts up front. The look at every page before it is let through.
+    let walks = 0;
+    const track: TrackTask = (_label, _total) => {
+      walks += 1;
+      const recognising = walks === 2;
+      return {
+        signal: controller.signal,
+        step: () => {
+          if (recognising) controller.abort();
+        },
+        end: () => undefined,
+      };
+    };
 
     await recogniseTextCommand({ client, onApplied: () => undefined, stamp: STAMP, signatures, ask, track, servicesReady: () => false, ocrLanguages: () => STORED }).run(
       contextWith(3),
@@ -444,11 +536,21 @@ describe('the recognise-text command', () => {
       ocrLanguages: () => STORED,
     }).run(contextWith(3));
 
-    // ONE DISPATCH AND ONE READ. The refusals this channel declares are about the
+    // ONE DISPATCH. The refusals this channel declares are about the
     // document — closed, busy, poisoned — so carrying on would ask every remaining
-    // page a question that has just been answered, and report it each time.
+    // page a question that has just been answered, and report it each time. Each page was looked at once, before it.
     expect(dispatched).toHaveLength(1);
-    expect(read).toStrictEqual([0]);
+    expect(read).toStrictEqual([0, 1, 2]);
+  });
+
+  it('CANCELLED while it looks at the pages, it recognises nothing and asks nothing more', async () => {
+    const { client, dispatched } = clientOver(['image-only', 'recognised']);
+    const { ask, opened } = recordingAsk({ pages: 'all', languages: ['eng'] });
+    const controller = new AbortController();
+    const track: TrackTask = () => ({ signal: controller.signal, step: () => { controller.abort(); }, end: () => undefined });
+    await recogniseTextCommand({ client, onApplied: () => undefined, stamp: STAMP, signatures, ask, track, servicesReady: () => false, ocrLanguages: () => STORED }).run(contextWith(2));
+    expect(dispatched).toStrictEqual([]);
+    expect(opened.map(({ id }) => id)).toStrictEqual([OCR_DIALOG_ID]);
   });
 
   it('EXPORT: recognises every scanned page, then writes a copy and CONFIRMS it', async () => {
@@ -661,7 +763,8 @@ describe('the recognise-text command', () => {
       ocrLanguages: () => STORED,
     }).run(contextWith(3));
 
-    expect(read).toStrictEqual([0, 1]);
+    // LOOKED AT, then asked for once more where the recognition reached it, and not past it.
+    expect(read).toStrictEqual([0, 1, 1]);
     expect(dispatched).toStrictEqual([
       { kind: 'ocrPage', page: 0, languages: ['eng'], engine: 'tesseract' },
     ]);

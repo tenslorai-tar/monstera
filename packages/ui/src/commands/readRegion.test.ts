@@ -61,7 +61,7 @@ function rig(before: readonly Placed[], after: readonly Placed[], execute: 'ok' 
     sent.push({ id, params });
     if (id === 'document.pageTextLayer') {
       const lines = layer(landed ? after : before);
-      return Promise.resolve(ok({ version: asDocVersion(1), lines, truncated: false, kind: 'text' } as never));
+      return Promise.resolve(ok({ version: asDocVersion(1), lines, truncated: false, kind: 'text', ownLayer: 'none' as const } as never));
     }
     if (id === 'window.copyText') {
       copied.push((params as { text: string }).text);
