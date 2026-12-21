@@ -892,6 +892,38 @@ cherry-picked Zag machines, Lingui, zustand (ADR-0005).
 
 ---
 
+## 2026-12-21 — A page-layout case failed once on Windows CI with this release's page-list change in, and passed when run again
+
+**What happened.** CI #1708 (run `50683840001`) on `f83b4aa4`, attempt 1: the Windows job's accessibility gate failed one
+case of 1,003, `pageLayouts.pw.ts:134`, *a switch to Single page and back RENDERS NO PAGE SLOT*: expected 0 slot renders,
+received 2. Linux passed the same case in the same run. With the owner's yes, that one job was run again once, attempt 2
+of the same run (job started 2026-12-20T22:54:51Z), and passed. `main` was moved to `f83b4aa4` after it.
+
+The build that failed carries this release's change to the page list: `PageList`'s `onEarlierLayer` effect, and
+`usePageText`'s `kind` (a page Monstera recognised reads `'text'`) and `earlierLayer` fields. **The cause of the two
+renders on that runner is not established**, and this entry does not call it timing.
+
+**What was run here, with no change to the build:**
+
+| run | with the change | without it (scratch worktree, both files at `7661d135`) |
+|---|---|---|
+| the case 20 times, three cores of four spun busy | 20 passed | 20 passed |
+| the shim's page text answered 0 ms late, 3 times | 3 passed | — |
+| 300 ms late, 3 times | 1 failed (1 render) | 1 failed (1 render) |
+| 800 ms late, 3 times | 3 failed (1 render each) | 3 failed (1 render each) |
+| 1500 ms late, 3 times | 2 failed (1 render each) | 2 failed (1 render each) |
+| 3000 ms late, 3 times | 3 passed | 3 passed |
+
+The delay was a scratch edit to `browserShim.ts`' `document.pageTextLayer` (a `setTimeout` before its answer), read from
+an environment variable; the without-change build carried no `earlierLayer` in its bundle and the with-change build did,
+read with `grep` on each. What it shows: a page whose text arrives inside the case's counting window renders its slot,
+and it did so before this release's change, identically. It does not show that this is what happened on the runner,
+which rendered 2 and not 1, and none of the local runs reproduced the failure without a delay.
+
+**On the watch list, with the owner's rule:** if this case fails again on any run, it is a fault to find and fix, not
+something to run again. The lead to start from is the table above: the case starts counting before the page text it
+asked for has arrived, and a slot that receives its text renders.
+
 ## 2026-12-20 — Stage audit of `7661d135..ff3d9d22` — findings MMMMMMMMM-1 to MMMMMMMMM-8
 
 Owed before the next commit of this range's work: with it staged, the pre-commit gate read 212 files against a batch of
