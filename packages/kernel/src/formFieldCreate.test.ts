@@ -315,7 +315,7 @@ describe('createFormField — what it refuses', () => {
    * both survived deleting the guard entirely — because pdf-lib's own message is
    * *"A field already exists with the specified name"*. The value fell through
    * to a different refusal whose message says the same words, which is the trap
-   * `CLAUDE.md` records three instances of: assert the decision, not the tidy
+   * `CLAUDE.md` as of 553be868 records three instances of: assert the decision, not the tidy
    * state both arrive at.
    *
    * This clause is in this build's message and in nothing pdf-lib throws, so a

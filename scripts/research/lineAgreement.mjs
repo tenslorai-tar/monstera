@@ -191,7 +191,7 @@ const TABLE_HUNT_STRING = [STEXT_OPTIONS.segment, STEXT_OPTIONS.tableHunt].join(
  * fussiness: the first version sat between `census`' JSDoc and `census`, and
  * inserting a declaration above another silently steals its doc comment —
  * leaving that function's parameter implicitly `any`, seen only by the scripts
- * half of `npm run typecheck`. `CLAUDE.md` records that shape as having bitten
+ * half of `npm run typecheck`. `CLAUDE.md` as of 553be868 records that shape as having bitten
  * twice before; this is the third, caught by the command rather than by care.
  */
 const CHARACTER_DELTAS_SHOWN = 6;

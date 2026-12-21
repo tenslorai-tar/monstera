@@ -31,7 +31,7 @@
  * So deleting the `utilityProcess` declaration would leave a text search still
  * finding it, today, for the exact symbol the invariant is about.
  *
- * `CLAUDE.md` item 4b records the OCR reachability walk failing four times in a
+ * Item 4b of `CLAUDE.md` as of 553be868 records the OCR reachability walk failing four times in a
  * row, every time reporting "nothing reaches Tesseract", with two of the four
  * live at once and each concealing the other. Those four are this file's
  * pre-flight checklist, because they are four ways to produce one reassuring

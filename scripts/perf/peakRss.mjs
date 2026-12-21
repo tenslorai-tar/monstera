@@ -140,8 +140,9 @@ export function reportPeak(detail = {}) {
  *
  * A process that has already exited is a measurement failure and throws.
  * `peakWorkingSetOf` returns `null` for it, and a role that reported that as a
- * cheap host would be the fourth entry in CLAUDE.md's list of blind
- * instruments — the failure state indistinguishable from a good result.
+ * cheap host would be the fourth entry in item 4a's list of blind instruments
+ * (`CLAUDE.md` as of 553be868) — the failure state indistinguishable from a
+ * good result.
  *
  * @param {number} pid a process the caller created and has not yet terminated
  * @param {Record<string, unknown>} [detail] Anything the caller wants returned alongside.

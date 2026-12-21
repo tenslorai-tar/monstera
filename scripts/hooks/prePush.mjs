@@ -189,7 +189,7 @@ export const TYPECHECKED_PATHSPECS = [
  *
  * ## THE GATE THIS HOOK DID NOT HAVE, and three reds came through the gap
  *
- * `CLAUDE.md` records the habit and calls it open: *"`npm run typecheck` is two
+ * `CLAUDE.md` as of 553be868 records the habit and calls it open: *"`npm run typecheck` is two
  * invocations … `npx tsc -b` is the first half alone. That is what reddened
  * `main` on 2026-08-29"*, and the same shape bit twice more the same day. The
  * compensation there is a sentence telling you to run the project's command — and

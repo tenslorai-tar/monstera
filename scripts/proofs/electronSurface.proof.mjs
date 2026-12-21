@@ -8,7 +8,7 @@
  * The register's own text says invariant 25's symbols can be "DERIVED from
  * Electron's own API surface, the way the OCR doors are derived from the engine
  * source." That is the instrument with the worst record in this repository:
- * `CLAUDE.md` item 4b records the OCR reachability walk failing **four times in
+ * item 4b of `CLAUDE.md` as of 553be868 records the OCR reachability walk failing **four times in
  * a row**, every time reporting "nothing reaches Tesseract", with two of the
  * four live at once and each concealing the other.
  *

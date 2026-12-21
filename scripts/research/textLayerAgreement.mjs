@@ -19,7 +19,7 @@
  *
  * Taking PDF.js's would put **two extraction paths** in one application: one
  * that decides what the user finds, and one that decides what the user copies.
- * `CLAUDE.md` names the pathology — *fragile identity joins between two parsers*
+ * `BUILD-PROMPT.md` names the pathology — *fragile identity joins between two parsers*
  * — and `docs/ARCHITECTURE.md` §3 states the rule the other way round: PDF.js
  * renders and is never a source of truth.
  *

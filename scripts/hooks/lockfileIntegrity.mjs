@@ -149,7 +149,8 @@ export function globalPrefixOverride(candidate) {
  *
  * **Exported since 2026-09-11, for `prePush.mjs`' typecheck gate**, and the
  * export is B3a rather than convenience: *npm's shim resolution* is one of the
- * three second opinions CLAUDE.md's B3a table records this project paying for —
+ * three second opinions the B3a table in `CLAUDE.md` as of 553be868 records this
+ * project paying for —
  * *"we implemented 'npm beside node' and not 'then follow the global prefix'"*,
  * which reported 11.6.2 while `npm --version` said 11.17.0. A second hook
  * resolving npm for itself is that defect arriving again, so there is one

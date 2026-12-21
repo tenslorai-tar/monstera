@@ -97,7 +97,8 @@ export function baselineFor(script, tinyDocument, options = {}) {
  * does not mean the document cost nothing — it means noise exceeded signal and
  * the two runs are not comparable. Clamped, it yields a ratio of zero, which
  * satisfies every multiplier and reads identically to a perfect result. That is
- * the fourth entry in CLAUDE.md's list of blind instruments, verbatim
+ * the fourth entry in item 4a's list of blind instruments (`CLAUDE.md` as of
+ * 553be868, before the digest was shortened), verbatim
  * ("allocator counters that clamped an underflow to zero, so the failure state
  * was identical to 'everything was freed'"), and it was live in the instrument
  * that decides the Stage 0 memory gate, on a runner whose variance had just

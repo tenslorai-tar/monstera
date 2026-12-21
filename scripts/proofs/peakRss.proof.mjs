@@ -211,7 +211,8 @@ if (process.platform !== 'win32') {
   // that is gone, and the whole point of this function is that it REFUSES that
   // rather than reporting it: a host that died early and a host that cost
   // little are the same missing number otherwise, and the second passes every
-  // budget. Fourth entry in CLAUDE.md's list of blind instruments, in the one
+  // budget. Fourth entry in item 4a's list of blind instruments (CLAUDE.md as
+  // of 553be868), in the one
   // place a role's figure comes from something it did not measure itself.
   let refused = false;
   try {

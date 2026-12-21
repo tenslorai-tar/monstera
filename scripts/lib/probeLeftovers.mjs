@@ -26,7 +26,7 @@
  * `proof:boundaries` reddens `npm run build`, and a killed
  * `proof:electronimports` reddens the second half of `npm run typecheck` —
  * the half `npx tsc -b` alone does not run, which is the spelling `CLAUDE.md`
- * records reddening `main` on 2026-08-29.
+ * as of 553be868 records reddening `main` on 2026-08-29.
  *
  * **The rule is not a longer list.** The readers are *anything that globs the
  * source tree*, and that set is open: a formatter, a bundler, a coverage tool,
